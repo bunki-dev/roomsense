@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roomsense — WiFi CSI presence sensing (simulator demo)</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; background:#0d1117; color:#e6edf3;
+         margin:0; padding:24px; max-width:960px; margin-inline:auto; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  .sub { color:#8b949e; margin:0 0 20px; }
+  .rooms { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:16px; }
+  .card h2 { margin:0 0 8px; font-size:1.1rem; text-transform:capitalize; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.85rem; }
+  .occupied { background:#1f6feb; color:#fff; }
+  .empty { background:#21262d; color:#8b949e; }
+  .meta { color:#8b949e; font-size:.9rem; min-height:1.4em; }
+  canvas { width:100%; height:90px; display:block; margin-top:8px; }
+  .controls { display:flex; gap:12px; align-items:center; margin:20px 0; }
+  button { background:#21262d; color:#e6edf3; border:1px solid #30363d;
+           border-radius:8px; padding:8px 16px; cursor:pointer; font-size:1rem; }
+  input[type=range] { flex:1; }
+  footer { color:#8b949e; font-size:.85rem; margin-top:24px; line-height:1.5; }
+  a { color:#58a6ff; }
+</style>
+</head>
+<body>
+<h1>roomsense</h1>
+<p class="sub">WiFi CSI presence sensing — replay of a <strong>simulated</strong> scenario
+(no hardware, no cameras). A person enters the lounge, sits down, then leaves;
+the bedroom node only hears neighbour interference through the wall.</p>
+
+<div class="controls">
+  <button id="play">Pause</button>
+  <input type="range" id="scrub" min="0" max="1000" value="0">
+  <span id="clock">t=0s</span>
+</div>
+
+<div class="rooms" id="rooms"></div>
+
+<footer>
+  Synthetic data from the roomsense CSI simulator; presence, activity and
+  breathing estimates are computed by the same pipeline the eval harness scores.
+  No accuracy claim is made for real rooms yet — hardware validation is the
+  next step. Inspired by <a href="https://github.com/ruvnet/RuView">RuView</a>;
+  original code, MIT licensed.
+</footer>
+
+<script src="demo-data.js"></script>
+<script>
+const data = window.ROOMSENSE_DEMO;
+const roomNames = Object.keys(data.rooms);
+const duration = Math.max(...roomNames.map(r => data.rooms[r].t.at(-1)));
+const cards = {};
+
+for (const room of roomNames) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<h2>${room}</h2>
+    <span class="badge empty">empty</span>
+    <p class="meta"></p>
+    <canvas width="560" height="180"></canvas>`;
+  document.getElementById('rooms').appendChild(card);
+  cards[room] = {
+    badge: card.querySelector('.badge'),
+    meta: card.querySelector('.meta'),
+    canvas: card.querySelector('canvas'),
+  };
+}
+
+function indexAt(series, t) {
+  let lo = 0, hi = series.t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (series.t[mid] <= t) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+function drawTrace(canvas, series, idx) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const start = Math.max(0, idx - 150);
+  const colours = ['#58a6ff', '#3fb950', '#d29922', '#bc8cff'];
+  for (let c = 0; c < 4; c++) {
+    ctx.strokeStyle = colours[c];
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = start; i <= idx; i++) {
+      const x = (i - start) / 150 * W;
+      const y = H - Math.min(series.amp[i][c], 2.2) / 2.2 * H;
+      i === start ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+let playing = true, t = 0, last = performance.now();
+const scrub = document.getElementById('scrub');
+const clock = document.getElementById('clock');
+const playBtn = document.getElementById('play');
+
+playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; };
+scrub.oninput = () => { t = scrub.value / 1000 * duration; };
+
+function frame(now) {
+  if (playing) t += (now - last) / 1000 * 2;  // 2x speed
+  last = now;
+  if (t > duration) t = 0;
+  scrub.value = t / duration * 1000;
+  clock.textContent = 't=' + t.toFixed(0) + 's';
+  for (const room of roomNames) {
+    const series = data.rooms[room];
+    const i = indexAt(series, t);
+    const { badge, meta, canvas } = cards[room];
+    const occupied = series.occupied[i];
+    badge.textContent = occupied ? series.activity[i] : 'empty';
+    badge.className = 'badge ' + (occupied ? 'occupied' : 'empty');
+    const breathing = series.breathing[i];
+    meta.textContent =
+      `motion ${series.motion[i].toFixed(3)} · deviation ${series.deviation[i].toFixed(3)}` +
+      (breathing ? ` · breathing ~${breathing} bpm` : '');
+    drawTrace(canvas, series, i);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

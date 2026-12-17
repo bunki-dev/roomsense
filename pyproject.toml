@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roomsense"
+version = "0.1.0"
+description = "WiFi CSI room-presence sensing: simulator-first, evals-driven, privacy-guarded agent tools"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.0"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+roomsense = "roomsense.cli:main"
+
+[tool.setuptools]
+packages = ["roomsense"]
