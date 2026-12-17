@@ -17,10 +17,17 @@ code, not a fork; RuView's ESP32 CSI firmware is the planned hardware feeder.
 
 ## Demo
 
-Open [`web/index.html`](web/index.html) — a self-contained replay of a
-simulated two-room scenario (person enters the lounge, sits, leaves; the
-bedroom node hears neighbour interference through the wall). No backend,
-no key. Regenerate its data with `python scripts/make_demo_data.py`.
+Open [`web/index.html`](web/index.html) — self-contained replays of five
+simulated scenarios (enter/sit/leave, two rooms two people, brief visit,
+empty house with neighbour interference, sit-and-breathe), picked from
+chips above the floor plan. Every series is computed by running the real
+pipeline over the simulator in `scripts/make_demo_data.py` — nothing is
+hand-faked — and the page embeds a fresh eval scorecard from the same run.
+Extras: a "Signal heat" toggle (glow = CSI motion/deviation energy around
+each node, a visualisation rather than a measured field map), person-event
+ticks on the scrub bar, 1x/2x/4x speed, and space/arrow keyboard controls.
+No backend, no key. Regenerate its data with
+`python scripts/make_demo_data.py`.
 
 ### Your own floor plan
 
@@ -54,8 +61,9 @@ The demo scene also includes a cat, a robot vacuum, a ceiling fan and
 animated doors, with a detection log under the plan. **Those are scripted
 simulation only**, shown to explore the UI: real CSI today gives presence,
 activity and breathing per room, and classifying pets or objects from CSI
-is a roadmap research item. Person events in the log mirror the replay;
-pet/vacuum/door/fan entries are tagged SIMULATED.
+is a roadmap research item. Person events in the log are derived from the
+pipeline series transitions for whichever scenario is replaying;
+pet/vacuum/fan entries are tagged SIMULATED.
 
 ## Quickstart
 

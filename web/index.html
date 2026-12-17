@@ -150,6 +150,54 @@
     background:#e8eef5; border:2px solid var(--blue); }
   #clock { font-variant-numeric:tabular-nums; color:var(--muted);
            font-size:.92rem; min-width:52px; text-align:right; }
+  .scenario-picker { display:flex; flex-wrap:wrap; gap:7px; align-items:center;
+                     margin:0 0 14px; }
+  .scenario-picker .pick-label { font-size:.8rem; font-weight:700;
+    letter-spacing:.05em; text-transform:uppercase; color:var(--muted);
+    margin-right:2px; }
+  .scenario-picker button, .view-toggle { font-size:.86rem; padding:6px 12px;
+    border-radius:999px; }
+  .scenario-picker button.active { border-color:rgba(88,166,255,.7);
+    color:#bcd7ff; background:linear-gradient(180deg,rgba(47,125,246,.32),rgba(47,125,246,.16)); }
+  .view-toggle.active { border-color:rgba(224,168,60,.75); color:#f3d9a4;
+    background:rgba(224,168,60,.16); }
+  .scenario-picker .spacer { flex:1; }
+  .scrub-wrap { position:relative; flex:1; display:flex; align-items:center; }
+  .scrub-wrap input[type=range] { width:100%; }
+  .event-markers { position:absolute; left:9px; right:9px; top:50%;
+    height:0; pointer-events:none; }
+  .event-markers i { position:absolute; width:7px; height:7px; border-radius:50%;
+    transform:translate(-50%,-50%); background:#0b0f14;
+    border:2px solid var(--cyan); box-shadow:0 0 7px rgba(88,166,255,.8); }
+  .event-markers i.leave { border-color:#93a1b1; box-shadow:none; }
+  .event-markers i.still { border-color:var(--green);
+    box-shadow:0 0 7px rgba(63,185,80,.8); }
+  #speed { min-width:58px; }
+  .loop-chip { font-size:.78rem; font-weight:650; color:var(--muted);
+    padding:4px 10px; border:1px solid var(--line); border-radius:999px;
+    white-space:nowrap; transition:color .3s,border-color .3s,background .3s; }
+  .loop-chip.flash { color:#bcd7ff; border-color:rgba(88,166,255,.65);
+    background:rgba(47,125,246,.16); }
+  .eval-panel { margin-top:16px; border:1px solid var(--line); border-radius:16px;
+    background:linear-gradient(180deg,rgba(255,255,255,.03),transparent 110px),var(--panel);
+    box-shadow:0 12px 30px rgba(0,0,0,.35); overflow:hidden; }
+  .eval-panel summary { cursor:pointer; padding:15px 18px; font-weight:700;
+    list-style:none; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; }
+  .eval-panel summary::-webkit-details-marker { display:none; }
+  .eval-panel summary .eval-mean { color:var(--cyan); }
+  .eval-panel summary .eval-sub { color:var(--muted); font-size:.84rem; font-weight:550; }
+  .eval-body { padding:0 18px 16px; overflow-x:auto; }
+  .eval-body table { width:100%; border-collapse:collapse; font-size:.88rem;
+    font-variant-numeric:tabular-nums; min-width:560px; }
+  .eval-body th { text-align:left; color:var(--muted); font-size:.76rem;
+    letter-spacing:.04em; text-transform:uppercase; padding:7px 8px;
+    border-top:1px solid var(--line); }
+  .eval-body td { padding:7px 8px; border-top:1px solid rgba(255,255,255,.055); }
+  .acc-cell { display:flex; align-items:center; gap:9px; min-width:150px; }
+  .acc-bar { flex:1; height:7px; border-radius:99px; background:#26303d; overflow:hidden; }
+  .acc-bar i { display:block; height:100%; border-radius:99px;
+    background:linear-gradient(90deg,var(--blue),var(--green)); }
+  .eval-note { color:var(--muted); font-size:.84rem; margin:11px 0 0; }
   footer { color:var(--muted); font-size:.86rem; margin-top:26px; line-height:1.55; }
   a { color:var(--cyan); }
   @media (max-width:560px) {
@@ -159,6 +207,9 @@
     .plan-wrap { padding:10px; border-radius:13px; }
     .legend { gap:5px 12px; font-size:.76rem; }
     #play { min-width:92px; padding:8px 10px; }
+    .controls { flex-wrap:wrap; }
+    .scrub-wrap { order:3; flex-basis:100%; }
+    .scenario-picker .spacer { display:none; }
   }
 </style>
 </head>
@@ -172,14 +223,27 @@
     <span class="chip sim">Pet + objects · simulated</span>
   </div>
 </header>
-<p class="sub">WiFi CSI presence sensing — replay of a <strong>simulated</strong> scenario
-(no hardware, no cameras). A person enters the lounge, sits down, then leaves;
-the bedroom node only hears neighbour interference through the wall.</p>
+<p class="sub" id="scenario-desc">WiFi CSI presence sensing — replay of a
+<strong>simulated</strong> scenario (no hardware, no cameras).</p>
+
+<div class="scenario-picker" id="scenario-picker" aria-label="Scenario picker">
+  <span class="pick-label">Scenario</span>
+  <span id="scenario-chips" style="display:contents"></span>
+  <span class="spacer"></span>
+  <button class="view-toggle" id="btn-heat" aria-pressed="false"
+    title="Visualisation of CSI motion/deviation energy around each node — not a measured field map">Signal heat</button>
+</div>
 
 <div class="controls">
   <button id="play">&#10074;&#10074;&nbsp; Pause</button>
-  <input type="range" id="scrub" min="0" max="1000" value="0">
+  <div class="scrub-wrap">
+    <input type="range" id="scrub" min="0" max="1000" value="0"
+      aria-label="Replay position (ticks mark person events)">
+    <div class="event-markers" id="event-markers" aria-hidden="true"></div>
+  </div>
   <span id="clock">t=0s</span>
+  <button id="speed" title="Replay speed">2&times;</button>
+  <span class="loop-chip" id="loop-chip" title="Replay loops automatically">&#8635; Loop</span>
 </div>
 
 <div class="plan-wrap">
@@ -193,6 +257,7 @@ the bedroom node only hears neighbour interference through the wall.</p>
     <span><i class="sw pet"></i>Cat (simulated)</span>
     <span><i class="sw vac"></i>Robot vacuum (simulated)</span>
     <span><i class="sw fan"></i>Ceiling fan (simulated)</span>
+    <span><i class="sw" style="background:radial-gradient(circle,#ffd28a,#e0643c 60%,transparent 72%);box-shadow:none"></i>Signal heat (motion-energy visualisation)</span>
   </div>
   <div class="plan-tools">
     <button id="btn-upload">Use my floor plan</button>
@@ -231,8 +296,8 @@ the bedroom node only hears neighbour interference through the wall.</p>
     <button id="btn-obj-delete" disabled>Delete object</button>
   </div>
   <div class="feed" id="feed">
-    <h3>Detection log <span class="sim-note">person events from the CSI pipeline;
-      pet / vacuum / door / fan are simulation only — see note below</span></h3>
+    <h3>Detection log <span class="sim-note">person events derived from the CSI
+      pipeline series; pet / vacuum / fan are simulation only — see note below</span></h3>
     <ul id="feed-list"></ul>
   </div>
   <p class="status" id="plan-status"></p>
@@ -255,6 +320,25 @@ the bedroom node only hears neighbour interference through the wall.</p>
 
 <div class="rooms" id="rooms"></div>
 
+<details class="eval-panel" id="eval-panel">
+  <summary>Eval scorecard <span class="eval-mean" id="eval-mean"></span>
+    <span class="eval-sub">simulator evals, seeds 0&ndash;2 &middot; measured by
+    <code>python -m roomsense.evals</code>, embedded at data-generation time</span>
+  </summary>
+  <div class="eval-body">
+    <table>
+      <thead><tr><th>Scenario</th><th>Presence accuracy</th>
+      <th>False-positive rate</th><th>Entry latency</th><th>Breathing MAE</th></tr></thead>
+      <tbody id="eval-rows"></tbody>
+    </table>
+    <p class="eval-note">Simulator results only — they validate the pipeline logic
+    and catch regressions; they say nothing about accuracy in a real house until
+    hardware captures replace the simulator in the same harness. Most residual
+    error is deliberate exit lag from the state machine's hold time. Entry
+    latency reads 0.0s because the simulator perturbs the channel instantly.</p>
+  </div>
+</details>
+
 <footer>
   Synthetic data from the roomsense CSI simulator; presence, activity and
   breathing estimates are computed by the same pipeline the eval harness scores.
@@ -265,9 +349,19 @@ the bedroom node only hears neighbour interference through the wall.</p>
 
 <script src="demo-data.js"></script>
 <script>
-const data = window.ROOMSENSE_DEMO;
-const roomNames = Object.keys(data.rooms);
-const duration = Math.max(...roomNames.map(r => data.rooms[r].t.at(-1)));
+const payload = window.ROOMSENSE_DEMO;
+// Current format: {scenarios:[{id,title,description,rooms}], evals:{...}}.
+// Fall back to the original single-scenario shape if old data is served.
+const SCENARIOS = Array.isArray(payload.scenarios) ? payload.scenarios
+  : [{ id: payload.scenario || 'replay', title: 'Replay',
+       description: '', rooms: payload.rooms }];
+let currentScenario = SCENARIOS.find(sc => sc.id === payload.defaultScenario)
+  || SCENARIOS[0];
+let data = currentScenario;
+const roomNames = ['lounge', 'bedroom'].filter(r => data.rooms[r]);
+let duration = Math.max(...roomNames.map(r => data.rooms[r].t.at(-1)));
+let heatOn = false;
+let personEvents = [];
 const cards = {};
 
 // Logical plan coordinate system. The canvas backing store is scaled by
@@ -303,8 +397,16 @@ for (const room of roomNames) {
     lastBadge: '',
   };
 }
-document.getElementById('chip-scenario').innerHTML =
-  'Scenario <b>' + String(data.scenario || 'replay').replace(/_/g, ' ') + '</b>';
+function syncScenarioChrome() {
+  document.getElementById('chip-scenario').innerHTML =
+    'Scenario <b>' + currentScenario.title + '</b>';
+  document.getElementById('scenario-desc').innerHTML =
+    'WiFi CSI presence sensing — <strong>simulated</strong> scenario ' +
+    '(no hardware, no cameras). ' + (currentScenario.description || '');
+  document.querySelectorAll('#scenario-chips button').forEach(b =>
+    b.classList.toggle('active', b.dataset.id === currentScenario.id));
+}
+syncScenarioChrome();
 
 function indexAt(series, t) {
   let lo = 0, hi = series.t.length - 1;
@@ -509,21 +611,77 @@ function vacuumPoseAt(t) {
 // Detection log schedule. sim:true entries are scripted simulation, NOT
 // pipeline detections; person entries mirror the replay ground truth.
 const SIM_EVENTS = [
-  { t: 4,  sim: true,  text: 'Robot vacuum started cleaning the lounge' },
-  { t: 15, sim: false, text: 'Person detected in lounge (CSI presence)' },
-  { t: 16, sim: true,  text: 'Front door opened, then closed' },
-  { t: 20, sim: true,  text: 'Cat woke and is wandering the lounge' },
-  { t: 32, sim: false, text: 'Person still in lounge — breathing tracking' },
-  { t: 52, sim: true,  text: 'Cat entered the bedroom' },
-  { t: 64, sim: true,  text: 'Cat curled up on the bed' },
-  { t: 72, sim: true,  text: 'Robot vacuum returning to dock' },
-  { t: 80, sim: true,  text: 'Cat heading back to the lounge' },
-  { t: 90, sim: false, text: 'Person moving in lounge' },
-  { t: 93, sim: false, text: 'Person left the lounge' },
-  { t: 94, sim: true,  text: 'Front door opened, then closed' },
-  { t: 98, sim: true,  text: 'Cat curled up on the sofa' },
+  { t: 4,  sim: true, text: 'Robot vacuum started cleaning the lounge' },
+  { t: 20, sim: true, text: 'Cat woke and is wandering the lounge' },
+  { t: 52, sim: true, text: 'Cat entered the bedroom' },
+  { t: 64, sim: true, text: 'Cat curled up on the bed' },
+  { t: 72, sim: true, text: 'Robot vacuum returning to dock' },
+  { t: 80, sim: true, text: 'Cat heading back to the lounge' },
+  { t: 98, sim: true, text: 'Cat curled up on the sofa' },
 ];
-const eventsUpTo = t => SIM_EVENTS.filter(e => e.t <= t);
+// Person events are derived from the pipeline series itself (activity
+// transitions), so the log and scrub markers always match the scenario
+// being replayed — never hand-scripted.
+function derivePersonEvents(rooms) {
+  const events = [];
+  for (const room of Object.keys(rooms)) {
+    const series = rooms[room];
+    let prev = 'empty';
+    for (let i = 0; i < series.t.length; i++) {
+      const act = series.activity[i];
+      if (act === prev) continue;
+      const at = Math.round(series.t[i]);
+      if (prev === 'empty' && act !== 'empty')
+        events.push({ t: at, sim: false, kind: 'enter',
+          text: `Person detected in ${room} (CSI presence)` });
+      else if (act === 'still')
+        events.push({ t: at, sim: false, kind: 'still',
+          text: `Person still in ${room} — breathing tracking` });
+      else if (prev === 'still' && act === 'moving')
+        events.push({ t: at, sim: false, kind: 'moving',
+          text: `Person moving in ${room}` });
+      else if (act === 'empty')
+        events.push({ t: at, sim: false, kind: 'leave',
+          text: `Person left the ${room}` });
+      prev = act;
+    }
+  }
+  return events.sort((a, b) => a.t - b.t);
+}
+// Scrub-bar tick positions (0..1) for person events.
+function eventMarkers(events, duration) {
+  if (!(duration > 0)) return [];
+  return events.filter(e => !e.sim)
+    .map(e => ({ frac: Math.min(1, Math.max(0, e.t / duration)),
+                 kind: e.kind || 'enter', text: e.text, t: e.t }));
+}
+const eventsUpTo = (t, person) =>
+  [...(person || []), ...SIM_EVENTS].filter(e => e.t <= t)
+    .sort((a, b) => a.t - b.t);
+// Signal-heat intensity from live pipeline scores. Motion dominates;
+// sustained deviation (still person) keeps a softer glow. This is a
+// visualisation of motion/deviation energy, NOT a measured field map.
+function heatEnergy(motion, deviation) {
+  return Math.min(1, Math.max(0, motion * 4.5 + deviation * 1.1));
+}
+// Catmull-Rom smoothing of a trail polyline (returns denser points).
+function smoothTrail(points, subdiv) {
+  if (!points || points.length < 3) return points || [];
+  const out = [points[0]];
+  const n = subdiv || 3;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)], p1 = points[i];
+    const p2 = points[i + 1], p3 = points[Math.min(points.length - 1, i + 2)];
+    for (let j = 1; j <= n; j++) {
+      const u = j / n, u2 = u * u, u3 = u2 * u;
+      out.push([0, 1].map(k => 0.5 * ((2 * p1[k]) +
+        (-p0[k] + p2[k]) * u +
+        (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u2 +
+        (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u3)));
+    }
+  }
+  return out;
+}
 // Day-cycle ambience over the replay: warm morning -> neutral -> dusk.
 // Returns overlay colour + strength and window-shaft strength.
 function dayAmbienceAt(t, duration) {
@@ -599,7 +757,7 @@ function stepFigure(f, target, s, dt) {
   f.wasOccupied = s.occupied;
 }
 
-function drawPerson(ctx, f, activity, breathing, t) {
+function drawPerson(ctx, f, activity, breathing, t, variant) {
   if (f.alpha <= 0.01) return;
   const moving = activity === 'moving';
   const gait = REDUCED_MOTION ? 0
@@ -612,23 +770,26 @@ function drawPerson(ctx, f, activity, breathing, t) {
   ctx.save();
   ctx.globalAlpha = f.alpha;
 
-  // trail: fading gradient, newest brightest
+  // trail: Catmull-Rom smoothed, fading gradient, newest brightest
   if (f.trail.length > 1) {
+    const pts = smoothTrail(f.trail, 3);
+    const trailRgb = variant ? '188,140,255' : '88,166,255';
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (let i = 1; i < f.trail.length; i++) {
-      const a = i / f.trail.length;
-      ctx.strokeStyle = `rgba(88,166,255,${(0.05 + 0.4 * a * a).toFixed(3)})`;
+    for (let i = 1; i < pts.length; i++) {
+      const a = i / pts.length;
+      ctx.strokeStyle = `rgba(${trailRgb},${(0.05 + 0.4 * a * a).toFixed(3)})`;
       ctx.lineWidth = 1 + 3.4 * a;
       ctx.beginPath();
-      ctx.moveTo(f.trail[i - 1][0], f.trail[i - 1][1]);
-      ctx.lineTo(f.trail[i][0], f.trail[i][1]);
+      ctx.moveTo(pts[i - 1][0], pts[i - 1][1]);
+      ctx.lineTo(pts[i][0], pts[i][1]);
       ctx.stroke();
     }
   }
 
   // soft glow pool under the figure
   const glow = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, 40);
-  const glowRgb = activity === 'still' ? '63,185,80' : '88,166,255';
+  const glowRgb = activity === 'still' ? '63,185,80'
+    : variant ? '188,140,255' : '88,166,255';
   glow.addColorStop(0, `rgba(${glowRgb},0.30)`);
   glow.addColorStop(1, `rgba(${glowRgb},0)`);
   ctx.fillStyle = glow;
@@ -662,7 +823,10 @@ function drawPerson(ctx, f, activity, breathing, t) {
   ctx.scale(spreadX, squashY);
   const bodyGrad = ctx.createRadialGradient(-5, -6, 3, 0, 0, 19);
   if (activity === 'still') {
-    bodyGrad.addColorStop(0, '#57d977'); bodyGrad.addColorStop(1, '#238636');
+    bodyGrad.addColorStop(0, variant ? '#7ee2a0' : '#57d977');
+    bodyGrad.addColorStop(1, variant ? '#1f7a4d' : '#238636');
+  } else if (variant) {           // second person: violet clothing
+    bodyGrad.addColorStop(0, '#cfa8ff'); bodyGrad.addColorStop(1, '#7c3aed');
   } else {
     bodyGrad.addColorStop(0, '#6cb3ff'); bodyGrad.addColorStop(1, '#1a5fd0');
   }
@@ -677,7 +841,8 @@ function drawPerson(ctx, f, activity, breathing, t) {
     ctx.beginPath(); ctx.ellipse(7, -13 + stride, 4.6, 7, 0, 0, Math.PI * 2); ctx.fill();
   }
   // arms hinted at the sides, swinging opposite while walking
-  ctx.fillStyle = activity === 'still' ? '#2ea043' : '#2f7df6';
+  ctx.fillStyle = activity === 'still' ? '#2ea043'
+    : variant ? '#8b5cf6' : '#2f7df6';
   const swing = Math.sin(f.step || 0) * 4.5 * gait;
   ctx.beginPath(); ctx.ellipse(-17, swing, 5, 8, 0.25, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.ellipse(17, -swing, 5, 8, -0.25, 0, Math.PI * 2); ctx.fill();
@@ -692,7 +857,7 @@ function drawPerson(ctx, f, activity, breathing, t) {
   ctx.beginPath(); ctx.arc(hx, hy, 8.6, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.30)'; ctx.lineWidth = 1; ctx.stroke();
   // hair cap on the back of the head
-  ctx.fillStyle = 'rgba(74,52,36,0.85)';
+  ctx.fillStyle = variant ? 'rgba(28,24,32,0.9)' : 'rgba(74,52,36,0.85)';
   ctx.beginPath();
   ctx.arc(hx - Math.cos(f.angle) * 2.2, hy - Math.sin(f.angle) * 2.2, 6.4,
           f.angle + Math.PI * 0.55, f.angle + Math.PI * 1.45);
@@ -735,6 +900,25 @@ function drawNode(ctx, x, y, motion, t) {
   ctx.strokeStyle = 'rgba(224,168,60,0.4)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = '#e8cf9a';
   ctx.fillText('ESP32', x + 17, y + 3.5);
+  ctx.restore();
+}
+
+// Signal heat: soft radial glow around a node, intensity from live
+// motion/deviation scores. Visualisation of energy, not a field map.
+function drawHeat(ctx, x, y, motion, deviation, clipPath) {
+  const e = heatEnergy(motion, deviation);
+  if (e < 0.015) return;
+  ctx.save();
+  if (clipPath) { ctx.beginPath(); clipPath(ctx); ctx.clip(); }
+  ctx.globalCompositeOperation = 'lighter';
+  const radius = 130 + 190 * e;
+  const g = ctx.createRadialGradient(x, y, 4, x, y, radius);
+  g.addColorStop(0, `rgba(255,214,138,${(0.34 * e).toFixed(3)})`);
+  g.addColorStop(0.35, `rgba(240,140,60,${(0.22 * e).toFixed(3)})`);
+  g.addColorStop(0.7, `rgba(200,70,60,${(0.10 * e).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(200,70,60,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
@@ -1362,7 +1546,7 @@ function drawWallsAndOpenings(ctx) {
   ctx.restore();
 }
 
-function roomLabel(ctx, x, y, label, status, warm) {
+function roomLabel(ctx, x, y, label, status, warm, t) {
   ctx.save();
   ctx.font = '600 15px system-ui, sans-serif';
   const wl = ctx.measureText(label).width;
@@ -1370,6 +1554,12 @@ function roomLabel(ctx, x, y, label, status, warm) {
   const ws = ctx.measureText(status).width;
   ctx.fillStyle = 'rgba(11,15,20,0.55)';
   ctx.beginPath(); ctx.roundRect(x - 8, y - 19, wl + ws + 40, 27, 8); ctx.fill();
+  if (warm > 0.05 && !REDUCED_MOTION) {   // occupied chip pulse
+    const pulse = 0.5 + 0.5 * Math.sin((t || 0) * 3.4);
+    ctx.strokeStyle = `rgba(88,166,255,${(warm * (0.25 + 0.45 * pulse)).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(x - 8, y - 19, wl + ws + 40, 27, 8); ctx.stroke();
+  }
   ctx.fillStyle = '#e8eef5'; ctx.font = '600 15px system-ui, sans-serif';
   ctx.fillText(label, x, y);
   ctx.beginPath();
@@ -1433,17 +1623,25 @@ function drawDemoPlan(state, t, dt) {
   for (const room of roomNames) roomAO(ctx, PLAN[room]);
   for (const r of UNSENSED) roomAO(ctx, r);
   drawFurniture(ctx, warmth.lounge || 0, t);
+  if (heatOn) for (const room of roomNames) {
+    const p = PLAN[room];
+    drawHeat(ctx, p.node[0], p.node[1], state[room].motion,
+             state[room].deviation, c => c.rect(p.x, p.y, p.w, p.h));
+  }
   drawObjects(ctx, demoObjects, { x: 0, y: 0, w: PLAN_W, h: PLAN_H },
               layout ? -1 : selectedObject);
   // simulated scene: vacuum + cat under the person, fan overhead
   drawVacuum(ctx, vacuumPoseAt(t), t);
   drawCat(ctx, catPoseAt(t), t);
   // doors ease open around enter/leave (and when the cat passes)
-  const doorTarget = (t > 12.5 && t < 19) || (t > 88 && t < 96) ? 1
+  // Doors ease open around person enter/leave events (derived from the
+  // series) and partway when the simulated cat passes through the hall.
+  const nearEvent = personEvents.some(e =>
+    (e.kind === 'enter' || e.kind === 'leave') && Math.abs(t - e.t) < 3.5);
+  const doorTarget = nearEvent ? 1
     : (t > 42 && t < 54) || (t > 84 && t < 93) ? 0.65 : 0.08;
   doorOpen = easeToward(doorOpen, doorTarget, 3.2, dt);
-  const frontTarget = (t > 13.5 && t < 18.5) || (t > 91 && t < 96) ? 1 : 0;
-  frontDoorOpen = easeToward(frontDoorOpen, frontTarget, 3.2, dt);
+  frontDoorOpen = easeToward(frontDoorOpen, nearEvent ? 1 : 0, 3.2, dt);
   drawWallsAndOpenings(ctx);
   drawFan(ctx, 245, 252, dt, state.lounge && state.lounge.occupied);
   drawAmbience(ctx, t);
@@ -1461,13 +1659,26 @@ function drawDemoPlan(state, t, dt) {
     else target = p.door;
     stepFigure(f, target, s, dt);
     drawNode(ctx, p.node[0], p.node[1], s.motion, t);
-    drawPerson(ctx, f, s.activity, s.breathing, t);
+    drawPerson(ctx, f, s.activity, s.breathing, t, room === 'bedroom' ? 1 : 0);
     const status = s.occupied
       ? (s.activity === 'still' && s.breathing
           ? `still · breathing ~${s.breathing} bpm` : s.activity)
       : 'empty';
-    roomLabel(ctx, p.x + 16, p.y + p.h - 16, p.label, status, warmth[room]);
+    roomLabel(ctx, p.x + 16, p.y + p.h - 16, p.label, status, warmth[room], t);
   }
+  drawVignette(ctx);
+}
+function drawVignette(ctx) {
+  ctx.save();
+  const v = ctx.createRadialGradient(PLAN_W / 2, PLAN_H / 2, PLAN_H * 0.42,
+                                     PLAN_W / 2, PLAN_H / 2, PLAN_W * 0.72);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.34)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, PLAN_W, PLAN_H);
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, PLAN_W - 2, PLAN_H - 2);
+  ctx.restore();
 }
 /* ---------- custom floor plan (bring your own image) ---------- */
 // layout = { image: dataURL, rooms: [{ name, series|null,
@@ -1990,6 +2201,14 @@ function drawCustomPlan(state, t, dt) {
       ctx.fillStyle = '#d29922';
       for (const [hx, hy] of poly) ctx.fillRect(hx - 6, hy - 6, 12, 12);
     }
+    if (heatOn && room.series) {
+      const [hx, hy] = room.node ? toCanvas(room.node, r)
+                                 : toCanvas(polygonCentroid(room.polygon), r);
+      drawHeat(ctx, hx, hy, s.motion, s.deviation || 0, c => {
+        poly.forEach(([x, y], i) => i === 0 ? c.moveTo(x, y) : c.lineTo(x, y));
+        c.closePath();
+      });
+    }
     if (room.node) {
       const [nx, ny] = toCanvas(room.node, r);
       drawNode(ctx, nx, ny, s.motion, t);
@@ -2026,7 +2245,7 @@ function drawCustomPlan(state, t, dt) {
       targetN = clampToPolygon(wobble, room.polygon);
     }
     stepFigure(f, toCanvas(targetN, r), s, dt);
-    drawPerson(ctx, f, s.activity, s.breathing, t);
+    drawPerson(ctx, f, s.activity, s.breathing, t, room.series === 'bedroom' ? 1 : 0);
   });
 
   drawObjects(ctx, layout.objects || [], r, selectedObject);
@@ -2045,6 +2264,7 @@ function drawCustomPlan(state, t, dt) {
       ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 5, 0, Math.PI * 2); ctx.fill();
     });
   }
+  drawVignette(ctx);
 }
 
 /* ----- object palette ----- */
@@ -2127,21 +2347,120 @@ restoreLayout();
 syncPalette();
 
 let playing = true, t = 0, last = performance.now();
+let speed = 2;                       // replay speed multiplier (1x/2x/4x)
 const scrub = document.getElementById('scrub');
 const clock = document.getElementById('clock');
 const playBtn = document.getElementById('play');
 
-playBtn.onclick = () => {
-  playing = !playing;
+function setPlaying(on) {
+  playing = on;
   playBtn.innerHTML = playing ? '\u275a\u275a\u00a0 Pause' : '\u25b6\u00a0 Play';
-};
+}
+playBtn.onclick = () => setPlaying(!playing);
 scrub.oninput = () => { t = scrub.value / 1000 * duration; };
+$('speed').onclick = () => {
+  speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+  $('speed').innerHTML = speed + '&times;';
+};
+$('btn-heat').onclick = () => {
+  heatOn = !heatOn;
+  $('btn-heat').classList.toggle('active', heatOn);
+  $('btn-heat').setAttribute('aria-pressed', String(heatOn));
+  setStatus(heatOn
+    ? 'Signal heat on: glow shows CSI motion/deviation energy around each ' +
+      'node — a visualisation, not a measured field map.'
+    : '');
+};
+document.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.code === 'ArrowRight') { t = Math.min(duration, t + 5); }
+  else if (e.code === 'ArrowLeft') { t = Math.max(0, t - 5); }
+});
+
+/* ----- scenario picker ----- */
+function renderEventMarkers() {
+  const wrap = $('event-markers');
+  wrap.innerHTML = '';
+  for (const m of eventMarkers(personEvents, duration)) {
+    const tick = document.createElement('i');
+    tick.className = m.kind;
+    tick.style.left = (m.frac * 100).toFixed(2) + '%';
+    tick.title = 't=' + m.t + 's · ' + m.text;
+    wrap.appendChild(tick);
+  }
+}
+function setScenario(id) {
+  const next = SCENARIOS.find(sc => sc.id === id);
+  if (!next) return;
+  currentScenario = next;
+  data = next;
+  duration = Math.max(...roomNames.map(r => data.rooms[r].t.at(-1)));
+  personEvents = derivePersonEvents(data.rooms);
+  t = 0;
+  frame._occ = undefined; frame._evCount = undefined;
+  for (const room of roomNames) {
+    warmth[room] = 0;
+    const p = PLAN[room];
+    figures[room] = { x: p.door[0], y: p.door[1], angle: Math.PI, alpha: 0,
+                      trail: [], wasOccupied: false, speed: 0, sit: 0, step: 0 };
+    cards[room].lastBadge = '';
+  }
+  for (const k of Object.keys(customFigures)) delete customFigures[k];
+  for (const k of Object.keys(customWarmth)) delete customWarmth[k];
+  doorOpen = 0; frontDoorOpen = 0;
+  syncScenarioChrome();
+  renderEventMarkers();
+}
+{
+  const wrap = $('scenario-chips');
+  for (const sc of SCENARIOS) {
+    const b = document.createElement('button');
+    b.textContent = sc.title;
+    b.dataset.id = sc.id;
+    b.onclick = () => setScenario(sc.id);
+    wrap.appendChild(b);
+  }
+}
+setScenario(currentScenario.id);
+
+/* ----- eval scorecard panel (numbers embedded by make_demo_data.py) ----- */
+{
+  const ev = payload.evals;
+  if (ev && Array.isArray(ev.rows)) {
+    $('eval-mean').textContent =
+      '· mean presence accuracy ' + (ev.meanAccuracy * 100).toFixed(1) + '%';
+    const tbody = $('eval-rows');
+    for (const row of ev.rows) {
+      const tr = document.createElement('tr');
+      const pct = v => (v * 100).toFixed(1) + '%';
+      tr.innerHTML =
+        '<td>' + row.name + '</td>' +
+        '<td><div class="acc-cell"><span>' + pct(row.accuracy) + '</span>' +
+        '<span class="acc-bar"><i style="width:' +
+          (row.accuracy * 100).toFixed(1) + '%"></i></span></div></td>' +
+        '<td>' + pct(row.falsePositiveRate) + '</td>' +
+        '<td>' + (row.latencyS === null ? '—' : row.latencyS.toFixed(1) + 's') + '</td>' +
+        '<td>' + (row.breathingMaeBpm === null ? '—'
+                    : row.breathingMaeBpm.toFixed(1) + ' bpm') + '</td>';
+      tbody.appendChild(tr);
+    }
+  } else {
+    $('eval-panel').hidden = true;
+  }
+}
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
-  if (playing) t += dt * 2;  // 2x speed
+  if (playing) t += dt * speed;
   last = now;
-  if (t > duration) t = 0;
+  if (t > duration) {
+    t = 0;
+    const chip = $('loop-chip');       // loop indicator flash
+    chip.classList.add('flash');
+    setTimeout(() => chip.classList.remove('flash'), 900);
+  }
   scrub.value = t / duration * 1000;
   scrub.style.setProperty('--fill', (t / duration * 100).toFixed(1) + '%');
   clock.textContent = 't=' + t.toFixed(0) + 's';
@@ -2152,7 +2471,8 @@ function frame(now) {
     const { badge, meta, canvas } = cards[room];
     const occupied = series.occupied[i];
     state[room] = { occupied, activity: series.activity[i],
-                    breathing: series.breathing[i], motion: series.motion[i] };
+                    breathing: series.breathing[i], motion: series.motion[i],
+                    deviation: series.deviation[i] };
     const badgeText = occupied ? series.activity[i] : 'empty';
     if (badgeText !== cards[room].lastBadge) {
       cards[room].lastBadge = badgeText;
@@ -2175,7 +2495,7 @@ function frame(now) {
     chip.innerHTML = 'Rooms occupied <b>' + occCount + '</b>';
     chip.classList.toggle('live', occCount > 0);
   }
-  const evs = eventsUpTo(t);
+  const evs = eventsUpTo(t, personEvents);
   if (evs.length !== frame._evCount) {
     frame._evCount = evs.length;
     const ul = document.getElementById('feed-list');
@@ -2199,8 +2519,8 @@ function frame(now) {
       ul.appendChild(li);
     }
   }
-  if (layout) drawCustomPlan(state, t, playing ? dt * 2 : dt);
-  else drawDemoPlan(state, t, playing ? dt * 2 : dt);
+  if (layout) drawCustomPlan(state, t, playing ? dt * speed : dt);
+  else drawDemoPlan(state, t, playing ? dt * speed : dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
