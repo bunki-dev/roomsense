@@ -40,6 +40,23 @@ Either way the figure stays inside the room you drew. CSI gives presence,
 activity and breathing per room — not coordinates — so the figure's exact
 position remains illustrative, driven by the detected activity.
 
+### Objects
+
+An object palette ("Add objects" on the demo plan, or inside the room
+editor on your own plan) places furniture and other objects — sofa,
+armchair, bed, TV, table, plant, pet bed, fridge, desk, door. Tap a
+palette item, tap the plan to place it, drag to move, rotate in 90°
+steps, delete. Objects are stored in normalised coordinates, so they save
+with the layout (local storage + JSON export/import) and stay put on a
+letterboxed floor-plan image.
+
+The demo scene also includes a cat, a robot vacuum, a ceiling fan and
+animated doors, with a detection log under the plan. **Those are scripted
+simulation only**, shown to explore the UI: real CSI today gives presence,
+activity and breathing per room, and classifying pets or objects from CSI
+is a roadmap research item. Person events in the log mirror the replay;
+pet/vacuum/door/fan entries are tagged SIMULATED.
+
 ## Quickstart
 
 ```bash

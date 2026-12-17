@@ -49,6 +49,39 @@
   .sw.breath { background:transparent; border:2px solid var(--green); width:8px; height:8px; }
   .sw.node { background:var(--amber); border-radius:3px; }
   .sw.unsensed { background:#39434f; }
+  .sw.pet { background:#e8a04c; } .sw.vac { background:#9fb2c4; }
+  .sw.fan { background:transparent; border:2px dashed #7d8ea3; width:8px; height:8px; }
+  .palette { display:none; flex-wrap:wrap; gap:7px; align-items:center;
+             margin-top:12px; padding:11px 12px; border:1px solid var(--line);
+             border-radius:12px; background:rgba(255,255,255,.025); }
+  .palette.open { display:flex; }
+  .palette .pal-label { font-size:.82rem; font-weight:650; color:var(--muted);
+                        letter-spacing:.03em; text-transform:uppercase; }
+  .palette button { font-size:.85rem; padding:6px 11px; border-radius:999px; }
+  .palette button.armed { border-color:var(--amber); color:#f3d9a4;
+                          background:rgba(224,168,60,.16); }
+  .palette .pal-sep { width:1px; align-self:stretch; background:var(--line);
+                      margin:0 3px; }
+  .palette button:disabled { opacity:.42; cursor:default; transform:none; }
+  .feed { margin-top:13px; border:1px solid var(--line); border-radius:12px;
+          background:rgba(255,255,255,.02); padding:11px 14px 9px; }
+  .feed h3 { margin:0 0 7px; font-size:.82rem; font-weight:700;
+             letter-spacing:.05em; text-transform:uppercase; color:var(--muted);
+             display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .feed h3 .sim-note { font-weight:550; letter-spacing:0; text-transform:none;
+                       color:#c9a45c; font-size:.8rem; }
+  .feed ul { list-style:none; margin:0; padding:0; font-size:.9rem; }
+  .feed li { display:flex; gap:11px; padding:4.5px 0; color:var(--text);
+             border-top:1px solid rgba(255,255,255,.05); }
+  .feed li:first-child { border-top:none; }
+  .feed li .ft { color:var(--muted); font-variant-numeric:tabular-nums;
+                 min-width:44px; text-align:right; }
+  .feed li.sim-ev { color:#d8c9a8; }
+  .feed li .tag { font-size:.7rem; font-weight:700; letter-spacing:.04em;
+                  padding:1.5px 7px; border-radius:999px; align-self:center;
+                  color:#f3d9a4; border:1px solid rgba(224,168,60,.45);
+                  background:rgba(224,168,60,.10); }
+  .feed .empty-feed { color:var(--muted); font-size:.9rem; }
   .plan-note { color:var(--muted); font-size:.83rem; margin:9px 4px 2px; line-height:1.5; }
   .plan-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .plan-tools button, .editor button { font-size:.88rem; padding:7px 13px; }
@@ -136,6 +169,7 @@
     <span class="chip sim">Simulator replay</span>
     <span class="chip" id="chip-scenario">Scenario <b>—</b></span>
     <span class="chip" id="chip-occupied">Rooms occupied <b>0</b></span>
+    <span class="chip sim">Pet + objects · simulated</span>
   </div>
 </header>
 <p class="sub">WiFi CSI presence sensing — replay of a <strong>simulated</strong> scenario
@@ -156,6 +190,9 @@ the bedroom node only hears neighbour interference through the wall.</p>
     <span><i class="sw breath"></i>Breathing ring</span>
     <span><i class="sw node"></i>ESP32 node</span>
     <span><i class="sw unsensed"></i>Unsensed room</span>
+    <span><i class="sw pet"></i>Cat (simulated)</span>
+    <span><i class="sw vac"></i>Robot vacuum (simulated)</span>
+    <span><i class="sw fan"></i>Ceiling fan (simulated)</span>
   </div>
   <div class="plan-tools">
     <button id="btn-upload">Use my floor plan</button>
@@ -164,6 +201,7 @@ the bedroom node only hears neighbour interference through the wall.</p>
     <button id="btn-reset" hidden>Reset to demo layout</button>
     <button id="btn-export" hidden>Export layout</button>
     <button id="btn-import">Import layout</button>
+    <button id="btn-objects">Add objects</button>
     <input type="file" id="file-plan" accept="image/png,image/jpeg,image/webp" hidden>
     <input type="file" id="file-layout" accept="application/json,.json" hidden>
   </div>
@@ -185,6 +223,18 @@ the bedroom node only hears neighbour interference through the wall.</p>
     </div>
     <ul class="roomlist" id="room-list"></ul>
   </div>
+  <div class="palette" id="palette" aria-label="Object palette">
+    <span class="pal-label">Objects</span>
+    <span id="palette-items" style="display:contents"></span>
+    <span class="pal-sep"></span>
+    <button id="btn-obj-rotate" disabled>Rotate 90&deg;</button>
+    <button id="btn-obj-delete" disabled>Delete object</button>
+  </div>
+  <div class="feed" id="feed">
+    <h3>Detection log <span class="sim-note">person events from the CSI pipeline;
+      pet / vacuum / door / fan are simulation only — see note below</span></h3>
+    <ul id="feed-list"></ul>
+  </div>
   <p class="status" id="plan-status"></p>
   <p class="plan-note">Floor-plan view. CSI gives presence, activity and breathing per
   room — not coordinates — so the figure's exact position and path are illustrative,
@@ -193,7 +243,14 @@ the bedroom node only hears neighbour interference through the wall.</p>
   your own house plan (e.g. an image saved from your property listing on
   realestate.com.au) and trace your rooms over it, or "Build my layout" to
   draw rooms as rectangles on a blank canvas. The image stays on this device —
-  nothing is uploaded anywhere; the layout is kept in this browser's local storage.</p>
+  nothing is uploaded anywhere; the layout is kept in this browser's local storage.
+  The object palette ("Add objects", or inside the room editor) lets you place
+  furniture and other objects on the plan; they save with the layout.
+  <strong>Simulated objects:</strong> the cat, robot vacuum, ceiling fan and door
+  movement in the demo scene are scripted simulation, shown to explore the UI.
+  Real CSI today gives presence, activity and breathing per room — classifying
+  pets or objects from CSI is a roadmap research item, and nothing here claims
+  the pipeline detects them.</p>
 </div>
 
 <div class="rooms" id="rooms"></div>
@@ -218,6 +275,8 @@ const cards = {};
 // (rooms, figures, editor pointer maths) stays in these logical units.
 const PLAN_W = 920, PLAN_H = 520;
 const DPR = Math.min(2, window.devicePixelRatio || 1);
+const REDUCED_MOTION = window.matchMedia &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fitCanvas(canvas, w, h) {
   canvas.width = Math.round(w * DPR);
   canvas.height = Math.round(h * DPR);
@@ -360,6 +419,122 @@ function lerpColour(a, b, k, alpha) {
 function easeToward(value, target, rate, dt) {
   return value + (target - value) * (1 - Math.exp(-rate * dt));
 }
+// Placeable objects: top-down footprint in logical plan px (920x520 space).
+const OBJECT_SIZES = {
+  sofa: [150, 58], armchair: [62, 58], bed: [150, 190], tv: [150, 22],
+  table: [104, 60], plant: [34, 34], petbed: [58, 46], fridge: [54, 54],
+  desk: [120, 56], door: [56, 14],
+};
+const OBJECT_LABELS = {
+  sofa: 'Sofa', armchair: 'Armchair', bed: 'Bed', tv: 'TV', table: 'Table',
+  plant: 'Plant', petbed: 'Pet bed', fridge: 'Fridge', desk: 'Desk',
+  door: 'Door',
+};
+// Object centre is normalised 0..1; footprint scales with the plan rect so
+// it keeps its proportions on a letterboxed floor-plan image.
+function objectCanvasRect(obj, rect, planW, planH) {
+  const [w0, h0] = OBJECT_SIZES[obj.type] || [50, 50];
+  const s = rect.w / planW;
+  const swapped = obj.rot === 90 || obj.rot === 270;
+  const w = (swapped ? h0 : w0) * s, h = (swapped ? w0 : h0) * s;
+  const cx = rect.x + obj.x * rect.w, cy = rect.y + obj.y * rect.h;
+  return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, s };
+}
+// Topmost object whose (rotated) footprint contains a canvas point, or -1.
+function hitObject(objects, cx, cy, rect, planW, planH) {
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const b = objectCanvasRect(objects[i], rect, planW, planH);
+    if (cx >= b.x - 4 && cx <= b.x + b.w + 4 &&
+        cy >= b.y - 4 && cy <= b.y + b.h + 4) return i;
+  }
+  return -1;
+}
+const rotateStep = rot => ((rot || 0) + 90) % 360;
+const clampNorm = v => Math.min(0.99, Math.max(0.01, v));
+
+// Smoothstep interpolation along timed waypoints [[t,x,y],...]; the pose is
+// a pure function of replay time, so scrubbing stays consistent.
+function pathAt(waypoints, t) {
+  if (t <= waypoints[0][0]) return [waypoints[0][1], waypoints[0][2]];
+  for (let i = 1; i < waypoints.length; i++) {
+    const [t1, x1, y1] = waypoints[i];
+    if (t > t1) continue;
+    const [t0, x0, y0] = waypoints[i - 1];
+    let k = t1 === t0 ? 1 : (t - t0) / (t1 - t0);
+    k = k * k * (3 - 2 * k);
+    return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
+  }
+  const last = waypoints[waypoints.length - 1];
+  return [last[1], last[2]];
+}
+function pathAngle(waypoints, t, fallback) {
+  const [ax, ay] = pathAt(waypoints, Math.max(0, t - 0.4));
+  const [bx, by] = pathAt(waypoints, t + 0.4);
+  if (Math.hypot(bx - ax, by - ay) < 0.5) return fallback;
+  return Math.atan2(by - ay, bx - ax);
+}
+// Simulated cat: curled on the armchair, wanders, visits the bed, returns
+// to the sofa. Simulation only — not a CSI detection.
+const CAT_PATH = [
+  [0, 413, 359], [20, 413, 359], [26, 326, 296], [32, 186, 214],
+  [38, 302, 252], [44, 448, 250], [48, 515, 212], [52, 578, 164],
+  [58, 658, 182], [64, 724, 188], [80, 724, 188], [86, 602, 170],
+  [90, 515, 232], [94, 442, 302], [98, 332, 432], [120, 332, 432],
+];
+function catPoseAt(t) {
+  const [x, y] = pathAt(CAT_PATH, t);
+  const curled = t < 20 || (t >= 64 && t < 80) || t >= 98;
+  return { x, y, curled, angle: pathAngle(CAT_PATH, t, -0.6) };
+}
+// Simulated robot vacuum: docked, boustrophedon clean of the lounge, dock.
+const VAC_DOCK = [432, 462];
+const VAC_PATH = (() => {
+  const pts = [[0, ...VAC_DOCK], [4, ...VAC_DOCK], [9, 104, 104]];
+  const rows = [104, 160, 216, 272, 328, 380];
+  let t = 9;
+  rows.forEach((y, i) => {
+    const xEnd = i % 2 === 0 ? 388 : 104;
+    t += 8.5; pts.push([t, xEnd, y]);
+    if (i < rows.length - 1) { t += 2.2; pts.push([t, xEnd, rows[i + 1]]); }
+  });
+  pts.push([t + 7, ...VAC_DOCK], [120, ...VAC_DOCK]);
+  return pts;
+})();
+function vacuumPoseAt(t) {
+  const [x, y] = pathAt(VAC_PATH, t);
+  const docked = t < 4 || t >= VAC_PATH[VAC_PATH.length - 2][0];
+  return { x, y, docked, cleaning: !docked,
+           angle: pathAngle(VAC_PATH, t, Math.PI) };
+}
+// Detection log schedule. sim:true entries are scripted simulation, NOT
+// pipeline detections; person entries mirror the replay ground truth.
+const SIM_EVENTS = [
+  { t: 4,  sim: true,  text: 'Robot vacuum started cleaning the lounge' },
+  { t: 15, sim: false, text: 'Person detected in lounge (CSI presence)' },
+  { t: 16, sim: true,  text: 'Front door opened, then closed' },
+  { t: 20, sim: true,  text: 'Cat woke and is wandering the lounge' },
+  { t: 32, sim: false, text: 'Person still in lounge — breathing tracking' },
+  { t: 52, sim: true,  text: 'Cat entered the bedroom' },
+  { t: 64, sim: true,  text: 'Cat curled up on the bed' },
+  { t: 72, sim: true,  text: 'Robot vacuum returning to dock' },
+  { t: 80, sim: true,  text: 'Cat heading back to the lounge' },
+  { t: 90, sim: false, text: 'Person moving in lounge' },
+  { t: 93, sim: false, text: 'Person left the lounge' },
+  { t: 94, sim: true,  text: 'Front door opened, then closed' },
+  { t: 98, sim: true,  text: 'Cat curled up on the sofa' },
+];
+const eventsUpTo = t => SIM_EVENTS.filter(e => e.t <= t);
+// Day-cycle ambience over the replay: warm morning -> neutral -> dusk.
+// Returns overlay colour + strength and window-shaft strength.
+function dayAmbienceAt(t, duration) {
+  const k = duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0;
+  const warm = Math.sin(k * Math.PI);            // peaks mid-replay
+  return {
+    overlay: lerpColour([255, 176, 102], [96, 130, 200], k),
+    strength: 0.05 + 0.05 * (1 - warm),
+    shaft: 0.05 + 0.13 * warm,
+  };
+}
 /* pure:end */
 
 
@@ -427,7 +602,8 @@ function stepFigure(f, target, s, dt) {
 function drawPerson(ctx, f, activity, breathing, t) {
   if (f.alpha <= 0.01) return;
   const moving = activity === 'moving';
-  const gait = Math.min(1, (f.speed || 0) / 90);       // 0 still .. 1 walking
+  const gait = REDUCED_MOTION ? 0
+    : Math.min(1, (f.speed || 0) / 90);                // 0 still .. 1 walking
   const bob = Math.abs(Math.sin(f.step || 0)) * 2.6 * gait;
   const sway = Math.sin(f.step || 0) * 0.10 * gait;    // shoulder rock, radians
   const sit = f.sit || 0;
@@ -493,6 +669,13 @@ function drawPerson(ctx, f, activity, breathing, t) {
   ctx.fillStyle = bodyGrad;
   ctx.beginPath(); ctx.ellipse(0, 0, 17.5, 14.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+  // shoes peeking out front/back, alternating with the gait
+  if (gait > 0.05) {
+    ctx.fillStyle = '#20262f';
+    const stride = Math.sin(f.step || 0) * 7 * gait;
+    ctx.beginPath(); ctx.ellipse(-7, -13 - stride, 4.6, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(7, -13 + stride, 4.6, 7, 0, 0, Math.PI * 2); ctx.fill();
+  }
   // arms hinted at the sides, swinging opposite while walking
   ctx.fillStyle = activity === 'still' ? '#2ea043' : '#2f7df6';
   const swing = Math.sin(f.step || 0) * 4.5 * gait;
@@ -522,7 +705,7 @@ function drawNode(ctx, x, y, motion, t) {
   const energy = Math.min(1, motion * 6);
   // expanding WiFi arcs with gradient fade, brighter with motion energy
   for (let i = 0; i < 3; i++) {
-    const phase = ((t * 0.55 + i / 3) % 1);
+    const phase = REDUCED_MOTION ? (0.25 + i / 3) % 1 : ((t * 0.55 + i / 3) % 1);
     const r = 12 + phase * 34;
     ctx.strokeStyle = `rgba(224,168,60,${((0.08 + 0.38 * energy) * (1 - phase)).toFixed(3)})`;
     ctx.lineWidth = 2.2 - phase;
@@ -538,7 +721,8 @@ function drawNode(ctx, x, y, motion, t) {
   ctx.beginPath(); ctx.roundRect(x - 7, y - 7, 14, 14, 3.5); ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
   // blinking LED
-  const led = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 4.2), 3);
+  const led = REDUCED_MOTION ? 0.8
+    : 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 4.2), 3);
   ctx.fillStyle = `rgba(63,255,140,${led.toFixed(3)})`;
   ctx.shadowColor = 'rgba(63,255,140,0.9)'; ctx.shadowBlur = 7 * led;
   ctx.beginPath(); ctx.arc(x + 3.4, y - 3.4, 2.1, 0, Math.PI * 2); ctx.fill();
@@ -551,6 +735,363 @@ function drawNode(ctx, x, y, motion, t) {
   ctx.strokeStyle = 'rgba(224,168,60,0.4)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = '#e8cf9a';
   ctx.fillText('ESP32', x + 17, y + 3.5);
+  ctx.restore();
+}
+
+/* ----- placeable objects (top-down vector graphics) ----- */
+function drawObjectShape(ctx, type, w, h) {
+  // Drawn centred on origin, footprint w x h, facing up (-y).
+  const hw = w / 2, hh = h / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';                       // contact shadow
+  ctx.beginPath(); ctx.roundRect(-hw + 3, -hh + 5, w, h, 9); ctx.fill();
+  const body = (x, y, bw, bh, rad, fill, stroke) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.roundRect(x, y, bw, bh, rad); ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.3; ctx.stroke(); }
+  };
+  if (type === 'sofa' || type === 'armchair') {
+    body(-hw, -hh, w, h, 11, '#2b3a4a', '#3d5069');
+    body(-hw, -hh, w, h * 0.30, 8, '#33465c');
+    body(-hw, -hh, w * 0.11, h, 8, '#33465c');
+    body(hw - w * 0.11, -hh, w * 0.11, h, 8, '#33465c');
+    const n = type === 'sofa' ? 3 : 1, cw = w * 0.78 / n;
+    for (let i = 0; i < n; i++) {
+      const cx = -w * 0.39 + i * cw;
+      const g = ctx.createLinearGradient(cx, -hh * 0.3, cx, hh);
+      g.addColorStop(0, '#3c526c'); g.addColorStop(1, '#2e4157');
+      body(cx + 2, -hh * 0.28, cw - 4, h * 0.66, 6, g, 'rgba(0,0,0,0.25)');
+    }
+    if (type === 'sofa') {
+      body(-hw + w * 0.16, -hh * 0.1, 22, 22, 6, '#b07a4f');
+      body(hw - w * 0.16 - 22, -hh * 0.1, 22, 22, 6, '#7d9b76');
+    }
+  } else if (type === 'bed') {
+    body(-hw, -hh, w, h, 10, '#3a2f28', '#4d3f35');
+    body(-hw + 7, -hh + 7, w - 14, h - 14, 7, '#c8ccd2');
+    const g = ctx.createLinearGradient(0, -hh * 0.3, 0, hh);
+    g.addColorStop(0, '#4a6b8a'); g.addColorStop(1, '#38536e');
+    body(-hw + 7, -hh * 0.32, w - 14, h * 0.66, 7, g);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(-hw + 7, -hh * 0.32, w - 14, 12);
+    for (const px of [-hw + 13, 6]) {
+      const pg = ctx.createLinearGradient(px, -hh + 12, px, -hh + 48);
+      pg.addColorStop(0, '#f2f4f7'); pg.addColorStop(1, '#d4d9e0');
+      body(px, -hh + 12, hw - 19, 36, 9, pg, 'rgba(0,0,0,0.12)');
+    }
+  } else if (type === 'tv') {
+    body(-hw, -hh, w, h, 5, '#232d38', '#33414f');
+    const g = ctx.createLinearGradient(-hw, 0, hw, 0);
+    g.addColorStop(0, 'rgba(90,170,255,0.75)');
+    g.addColorStop(0.5, 'rgba(170,220,255,0.9)');
+    g.addColorStop(1, 'rgba(90,150,255,0.75)');
+    body(-hw + 8, -hh + 4, w - 16, h - 8, 3, g);
+  } else if (type === 'table' || type === 'desk') {
+    const g = ctx.createLinearGradient(0, -hh, 0, hh);
+    g.addColorStop(0, '#3a4a5c'); g.addColorStop(1, '#2c3947');
+    body(-hw, -hh, w, h, 8, g, '#46586e');
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-hw + 6, -hh + h * i / 4); ctx.lineTo(hw - 6, -hh + h * i / 4);
+      ctx.stroke();
+    }
+    if (type === 'desk') {                                   // monitor + keyboard
+      body(-30, -hh + 6, 60, 9, 3, '#141a21', '#39434f');
+      ctx.fillStyle = 'rgba(120,190,255,0.8)';
+      ctx.fillRect(-26, -hh + 8, 52, 3);
+      body(-24, 2, 48, 13, 3, '#222b36', '#39434f');
+    } else {                                                 // book on table
+      ctx.fillStyle = '#8a5a44'; ctx.fillRect(-13, -9, 26, 18);
+      ctx.fillStyle = '#c9b18c'; ctx.fillRect(-10, -6, 20, 12);
+    }
+  } else if (type === 'plant') {
+    plant(ctx, 0, 0, Math.min(w, h) / 34);
+  } else if (type === 'petbed') {
+    const g = ctx.createRadialGradient(0, 0, 4, 0, 0, hw);
+    g.addColorStop(0, '#8a6a52'); g.addColorStop(0.75, '#6e5340');
+    g.addColorStop(1, '#54402f');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, 0, hw, hh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
+    ctx.fillStyle = '#a5836a';
+    ctx.beginPath(); ctx.ellipse(0, 0, hw * 0.66, hh * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath(); ctx.ellipse(0, 0, hw * 0.45, hh * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
+  } else if (type === 'fridge') {
+    body(-hw, -hh, w, h, 6, '#39434f', '#4a5768');
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-hw + 4, -hh + h * 0.34); ctx.lineTo(hw - 4, -hh + h * 0.34); ctx.stroke();
+    ctx.fillStyle = '#c7d3df';
+    ctx.fillRect(hw - 12, -hh + h * 0.40, 3, 14);
+    ctx.fillRect(hw - 12, -hh + 8, 3, 10);
+  } else if (type === 'door') {
+    // leaf + swing arc, hinge at left end
+    ctx.strokeStyle = 'rgba(200,215,235,0.30)'; ctx.lineWidth = 1.6;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.arc(-hw, 0, w, -Math.PI / 2, 0); ctx.stroke();
+    ctx.setLineDash([]);
+    body(-hw, -4, w, 8, 3, '#5a6b80', '#76879c');
+    ctx.fillStyle = '#e8cf9a';
+    ctx.beginPath(); ctx.arc(hw - 8, 0, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawObjects(ctx, objects, rect, selectedIdx) {
+  objects.forEach((obj, i) => {
+    const b = objectCanvasRect(obj, rect, PLAN_W, PLAN_H);
+    const [w0, h0] = OBJECT_SIZES[obj.type] || [50, 50];
+    ctx.save();
+    ctx.translate(b.cx, b.cy);
+    ctx.rotate((obj.rot || 0) * Math.PI / 180);
+    ctx.scale(b.s, b.s);
+    drawObjectShape(ctx, obj.type, w0, h0);
+    ctx.restore();
+    if (i === selectedIdx) {
+      ctx.save();
+      ctx.strokeStyle = '#e0a83c'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.roundRect(b.x - 5, b.y - 5, b.w + 10, b.h + 10, 8); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#e0a83c';
+      ctx.beginPath(); ctx.arc(b.x + b.w + 5, b.y - 5, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  });
+}
+
+/* ----- simulated scene objects (scripted, NOT detections) ----- */
+function simLabel(ctx, x, y, text) {
+  ctx.save();
+  ctx.font = '600 10px system-ui, sans-serif';
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(13,18,24,0.72)';
+  ctx.beginPath(); ctx.roundRect(x - tw / 2 - 7, y - 9, tw + 14, 16, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(224,168,60,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#e8cf9a'; ctx.textAlign = 'center';
+  ctx.fillText(text, x, y + 3.5);
+  ctx.restore();
+}
+function drawCat(ctx, pose, t) {
+  const { x, y, angle, curled } = pose;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';                       // contact shadow
+  ctx.beginPath(); ctx.ellipse(x + 2, y + 4, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(x, y);
+  if (curled) {
+    const breathe = REDUCED_MOTION ? 1 : 1 + 0.03 * Math.sin(t * 1.9);
+    ctx.scale(breathe, breathe);
+    const g = ctx.createRadialGradient(-4, -4, 2, 0, 0, 17);
+    g.addColorStop(0, '#f2b26b'); g.addColorStop(1, '#cf8438');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 15.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,70,25,0.55)'; ctx.lineWidth = 1.4;
+    for (const rr of [11, 7]) {                              // curled stripes
+      ctx.beginPath(); ctx.arc(1, 1, rr, 0.4, Math.PI * 1.5); ctx.stroke();
+    }
+    // tail wrapped around
+    ctx.strokeStyle = '#cf8438'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 16.5, -0.5, 1.5); ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,70,25,0.7)'; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.arc(0, 0, 16.5, 1.1, 1.5); ctx.stroke();
+    // head tucked in, ears, closed eye
+    ctx.fillStyle = '#eda958';
+    ctx.beginPath(); ctx.arc(-8, -6, 7.5, 0, Math.PI * 2); ctx.fill();
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-8 + sgn * 5, -11); ctx.lineTo(-8 + sgn * 7.5, -16.5);
+      ctx.lineTo(-8 + sgn * 1.5, -13); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(90,50,15,0.8)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(-10.5, -6, 2.6, 0.2, Math.PI - 0.4); ctx.stroke();
+  } else {
+    ctx.rotate(angle);
+    const trot = REDUCED_MOTION ? 0 : Math.sin(t * 11) * 1.6;
+    // tail, swaying
+    ctx.strokeStyle = '#cf8438'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-13, 0);
+    ctx.quadraticCurveTo(-22, trot * 2.2, -27, -4 + trot * 3);
+    ctx.stroke();
+    // legs hinted
+    ctx.fillStyle = '#c47c33';
+    for (const [lx, ly] of [[8, -7], [8, 7], [-9, -7], [-9, 7]]) {
+      ctx.beginPath();
+      ctx.ellipse(lx + (ly < 0 ? trot : -trot), ly, 4.5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const g = ctx.createRadialGradient(-3, -3, 2, 0, 0, 17);
+    g.addColorStop(0, '#f2b26b'); g.addColorStop(1, '#cf8438');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, 0, 15, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,70,25,0.5)'; ctx.lineWidth = 2;
+    for (const sx of [-6, 0, 6]) {                           // back stripes
+      ctx.beginPath(); ctx.moveTo(sx, -7); ctx.lineTo(sx, 7); ctx.stroke();
+    }
+    ctx.fillStyle = '#eda958';                               // head + ears
+    ctx.beginPath(); ctx.arc(15, 0, 7.5, 0, Math.PI * 2); ctx.fill();
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(11, sgn * 5); ctx.lineTo(13, sgn * 11); ctx.lineTo(17, sgn * 6);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#5a3a14';
+    ctx.beginPath(); ctx.arc(19.5, -2.6, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(19.5, 2.6, 1.3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  simLabel(ctx, x, y - 30, 'cat · simulated');
+}
+function drawVacuum(ctx, pose, t) {
+  const { x, y, angle, docked } = pose;
+  ctx.save();
+  if (pose.cleaning) {                                       // faint path trail
+    ctx.strokeStyle = 'rgba(159,178,196,0.20)'; ctx.lineWidth = 15;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let back = 14; back >= 0; back -= 0.7) {
+      const p = vacuumPoseAt(Math.max(0, t - back));
+      const a = 1 - back / 14;
+      ctx.strokeStyle = `rgba(159,178,196,${(0.16 * a).toFixed(3)})`;
+      ctx.beginPath();
+      const q = vacuumPoseAt(Math.max(0, t - back + 0.7));
+      ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+    }
+  }
+  // dock
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.roundRect(VAC_DOCK[0] - 4, VAC_DOCK[1] - 26, 30, 52, 6); ctx.fill();
+  ctx.fillStyle = '#26303d';
+  ctx.beginPath(); ctx.roundRect(VAC_DOCK[0] + 8, VAC_DOCK[1] - 24, 20, 48, 6); ctx.fill();
+  ctx.strokeStyle = '#3a4656'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = docked ? '#3fb950' : '#e0a83c';
+  ctx.beginPath(); ctx.arc(VAC_DOCK[0] + 18, VAC_DOCK[1] - 15, 2.6, 0, Math.PI * 2); ctx.fill();
+  // body
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath(); ctx.ellipse(x + 2, y + 4, 17, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.translate(x, y); ctx.rotate(angle);
+  const g = ctx.createRadialGradient(-5, -5, 2, 0, 0, 18);
+  g.addColorStop(0, '#d7e0ea'); g.addColorStop(0.75, '#9fb2c4'); g.addColorStop(1, '#74879c');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, 16.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,28,38,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.strokeStyle = 'rgba(20,28,38,0.55)'; ctx.lineWidth = 3.4;   // bumper
+  ctx.beginPath(); ctx.arc(0, 0, 15, -0.85, 0.85); ctx.stroke();
+  ctx.fillStyle = '#39434f';                                       // lidar turret
+  ctx.beginPath(); ctx.arc(-3, 0, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#58a6ff';
+  ctx.beginPath(); ctx.arc(-3, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+  const led = docked ? '#3fb950'
+    : (REDUCED_MOTION || Math.sin(t * 6) > 0 ? '#58a6ff' : '#2f5d8a');
+  ctx.fillStyle = led;
+  ctx.beginPath(); ctx.arc(8, 0, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  simLabel(ctx, x, y - 30, docked ? 'vacuum · docked (simulated)'
+                                  : 'vacuum · simulated');
+}
+let fanAngle = 0, fanSpeed = 0, doorOpen = 0, frontDoorOpen = 0;
+function drawFan(ctx, x, y, dt, occupied) {
+  fanSpeed = easeToward(fanSpeed, occupied && !REDUCED_MOTION ? 8.5 : 0, 0.7, dt);
+  fanAngle += fanSpeed * dt;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath(); ctx.arc(3, 5, 60, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    ctx.save();
+    ctx.rotate(fanAngle + i * Math.PI * 2 / 3);
+    const g = ctx.createLinearGradient(10, 0, 62, 0);
+    g.addColorStop(0, 'rgba(190,205,222,0.50)');
+    g.addColorStop(1, 'rgba(190,205,222,0.13)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(37, 0, 27, 10.5, 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  if (fanSpeed > 1) {                                        // motion blur disc
+    ctx.fillStyle = `rgba(190,205,222,${Math.min(0.07, fanSpeed * 0.008).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(0, 0, 62, 0, Math.PI * 2); ctx.fill();
+  }
+  const hub = ctx.createRadialGradient(-3, -3, 1, 0, 0, 13);
+  hub.addColorStop(0, '#e8eef5'); hub.addColorStop(1, '#8a9aac');
+  ctx.fillStyle = hub;
+  ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,28,38,0.4)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#39434f';
+  ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+// Ambient occlusion: darken room edges/corners inside a rect.
+function roomAO(ctx, r) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+  const edge = (x0, y0, x1, y1) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, 'rgba(0,0,0,0.30)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(r.x, r.y, r.w, r.h);
+  };
+  edge(r.x, 0, r.x + 34, 0); edge(r.x + r.w, 0, r.x + r.w - 34, 0);
+  edge(0, r.y, 0, r.y + 30); edge(0, r.y + r.h, 0, r.y + r.h - 30);
+  ctx.restore();
+}
+// Day-cycle light: window shafts + overall tint, generic demo plan.
+function drawAmbience(ctx, t) {
+  const amb = dayAmbienceAt(t, duration);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const shaft = (x, y, dx, dy, wdt) => {
+    const g = ctx.createLinearGradient(x, y, x + dx, y + dy);
+    g.addColorStop(0, `rgba(255,214,150,${amb.shaft.toFixed(3)})`);
+    g.addColorStop(1, 'rgba(255,214,150,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x - wdt / 2, y); ctx.lineTo(x + wdt / 2, y);
+    ctx.lineTo(x + wdt / 2 + dx, y + dy); ctx.lineTo(x - wdt / 2 + dx, y + dy);
+    ctx.closePath(); ctx.fill();
+  };
+  shaft(160, 24, 90, 250, 126);        // lounge top window
+  shaft(730, 24, 70, 170, 136);        // bedroom top window
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = amb.strength;
+  ctx.fillStyle = amb.overlay;
+  ctx.fillRect(0, 0, PLAN_W, PLAN_H);
+  ctx.restore();
+}
+function drawPlanFrame(ctx) {
+  ctx.save();
+  // outer wall thickness around the whole footprint
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 13; ctx.lineJoin = 'round';
+  ctx.strokeRect(20, 20, 880, 480);
+  ctx.strokeStyle = '#5a6b80'; ctx.lineWidth = 9;
+  ctx.strokeRect(20, 20, 880, 480);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.6;
+  ctx.strokeRect(15.5, 15.5, 889, 489);
+  // compass, kitchen corner
+  const cx = 866, cy = 466;
+  ctx.fillStyle = 'rgba(11,15,20,0.55)';
+  ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#e8eef5';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 13); ctx.lineTo(cx + 4.5, cy + 3); ctx.lineTo(cx - 4.5, cy + 3);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#93a1b1';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 13); ctx.lineTo(cx + 4.5, cy + 3); ctx.lineTo(cx - 4.5, cy + 3);
+  ctx.closePath(); ctx.fill();
+  ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#e8eef5'; ctx.fillText('N', cx, cy - 23);
+  ctx.textAlign = 'left';
+  // scale bar in the hall
+  const sx = 482, sy = 478;
+  ctx.fillStyle = 'rgba(11,15,20,0.55)';
+  ctx.beginPath(); ctx.roundRect(sx - 6, sy - 17, 76, 26, 7); ctx.fill();
+  ctx.fillStyle = '#e8eef5'; ctx.fillRect(sx, sy, 32, 4);
+  ctx.fillStyle = '#5a6b80'; ctx.fillRect(sx + 32, sy, 32, 4);
+  ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = '#c7d3df';
+  ctx.fillText('0', sx, sy - 4); ctx.fillText('1m', sx + 28, sy - 4);
+  ctx.fillText('2m', sx + 56, sy - 4);
   ctx.restore();
 }
 
@@ -785,22 +1326,39 @@ function drawWallsAndOpenings(ctx) {
   window_(900, 170, 110, false); // bedroom right
   window_(730, 500, 130, true);  // kitchen bottom
 
-  // door gaps + swing arcs (lounge door on hall wall, bedroom door)
-  const door = (x, y, swingTo) => {
+  // door gaps + swing arcs; the lounge leaf animates with doorOpen
+  const door = (x, y, swingTo, open) => {
     ctx.fillStyle = '#121922';
     ctx.fillRect(x - 5, y - 27, 10, 54);
-    ctx.strokeStyle = 'rgba(200,215,235,0.5)'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + swingTo, y - 26 + 18); ctx.stroke();
-    ctx.strokeStyle = 'rgba(200,215,235,0.22)';
+    ctx.strokeStyle = 'rgba(200,215,235,0.22)'; ctx.lineWidth = 1.6;
     ctx.setLineDash([3, 4]);
     ctx.beginPath();
     ctx.arc(x, y - 26, 52, swingTo > 0 ? 0.35 : Math.PI - 0.35,
-            swingTo > 0 ? Math.PI / 2 : Math.PI / 2, swingTo < 0);
+            Math.PI / 2, swingTo < 0);
     ctx.stroke();
     ctx.setLineDash([]);
+    // leaf: closed = along the wall, open = swung into the room
+    const a = Math.PI / 2 - open * 1.25 * Math.sign(swingTo);
+    const lx = x + Math.cos(a) * 52 * Math.sign(swingTo) * -1;
+    const ly = y - 26 + Math.abs(Math.sin(a)) * 52;
+    ctx.strokeStyle = '#aebfd2'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(lx, ly); ctx.stroke();
+    ctx.fillStyle = '#e8cf9a';
+    ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fill();
   };
-  door(470, 250, -44);
-  door(560, 160, 44);
+  door(470, 250, -44, doorOpen);
+  door(560, 160, 44, 0.25);
+  // front door, bottom of the hall (simulated opening on enter/leave)
+  ctx.fillStyle = '#121922';
+  ctx.fillRect(488, 494, 54, 12);
+  const fa = frontDoorOpen * 1.2;
+  ctx.strokeStyle = '#aebfd2'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(488, 500);
+  ctx.lineTo(488 + Math.cos(fa) * 54, 500 - Math.sin(fa) * 54);
+  ctx.stroke();
+  ctx.fillStyle = '#77879a'; ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('front door', 484, 488);
   ctx.restore();
 }
 
@@ -872,8 +1430,28 @@ function drawDemoPlan(state, t, dt) {
     }
   }
 
+  for (const room of roomNames) roomAO(ctx, PLAN[room]);
+  for (const r of UNSENSED) roomAO(ctx, r);
   drawFurniture(ctx, warmth.lounge || 0, t);
+  drawObjects(ctx, demoObjects, { x: 0, y: 0, w: PLAN_W, h: PLAN_H },
+              layout ? -1 : selectedObject);
+  // simulated scene: vacuum + cat under the person, fan overhead
+  drawVacuum(ctx, vacuumPoseAt(t), t);
+  drawCat(ctx, catPoseAt(t), t);
+  // doors ease open around enter/leave (and when the cat passes)
+  const doorTarget = (t > 12.5 && t < 19) || (t > 88 && t < 96) ? 1
+    : (t > 42 && t < 54) || (t > 84 && t < 93) ? 0.65 : 0.08;
+  doorOpen = easeToward(doorOpen, doorTarget, 3.2, dt);
+  const frontTarget = (t > 13.5 && t < 18.5) || (t > 91 && t < 96) ? 1 : 0;
+  frontDoorOpen = easeToward(frontDoorOpen, frontTarget, 3.2, dt);
   drawWallsAndOpenings(ctx);
+  drawFan(ctx, 245, 252, dt, state.lounge && state.lounge.occupied);
+  drawAmbience(ctx, t);
+  drawPlanFrame(ctx);
+  ctx.fillStyle = 'rgba(147,161,177,0.85)';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('4.5 m \u00d7 4.8 m', 36, 52);
+  ctx.fillText('3.4 m \u00d7 2.8 m', 576, 52);
 
   for (const room of roomNames) {
     const p = PLAN[room], s = state[room], f = figures[room];
@@ -932,6 +1510,8 @@ function saveLayout() {
 
 function setLayout(newLayout, { save = true } = {}) {
   layout = newLayout;
+  if (layout && !Array.isArray(layout.objects)) layout.objects = [];
+  selectedObject = -1; paletteType = null; syncPalette();
   planImage = null;
   for (const k of Object.keys(customFigures)) delete customFigures[k];
   const has = !!layout;
@@ -1191,14 +1771,35 @@ $('btn-clear-rooms').onclick = () => {
 };
 
 planCanvas.addEventListener('pointerdown', e => {
-  if (!editing || !layout) return;
+  if (!editing && !objectMode) return;
   e.preventDefault();
   const [cx, cy] = pointerToLogical(e.clientX, e.clientY,
                                     planCanvas.getBoundingClientRect(),
                                     PLAN_W, PLAN_H);
-  const r = imageRect();
+  const r = layout ? imageRect() : { x: 0, y: 0, w: PLAN_W, h: PLAN_H };
   const pt = toNorm([cx, cy], r);
   if (pt[0] < 0 || pt[0] > 1 || pt[1] < 0 || pt[1] > 1) return;
+
+  // Objects first: place an armed palette item, or grab an existing one.
+  if (paletteType) {
+    const objs = currentObjects();
+    objs.push({ type: paletteType, x: clampNorm(pt[0]), y: clampNorm(pt[1]), rot: 0 });
+    selectedObject = objs.length - 1;
+    paletteType = null;
+    saveObjects(); syncPalette();
+    setStatus(`${OBJECT_LABELS[objs[selectedObject].type]} placed — drag to move, ` +
+              'Rotate/Delete in the palette.');
+    return;
+  }
+  const hit = hitObject(currentObjects(), cx, cy, r, PLAN_W, PLAN_H);
+  if (hit >= 0 && (!editing || editStep === 'trace')) {
+    selectedObject = hit;
+    const obj = currentObjects()[hit];
+    objectDrag = { dx: obj.x - pt[0], dy: obj.y - pt[1] };
+    syncPalette();
+    return;
+  }
+  if (!layout) { selectedObject = -1; syncPalette(); return; }
 
   if (layout.blank && editStep === 'trace') {
     // Corner of the selected room -> resize; inside a room -> select+move.
@@ -1254,10 +1855,20 @@ function pointerNorm(e) {
   const [cx, cy] = pointerToLogical(e.clientX, e.clientY,
                                     planCanvas.getBoundingClientRect(),
                                     PLAN_W, PLAN_H);
-  return toNorm([cx, cy], imageRect());
+  return toNorm([cx, cy],
+                layout ? imageRect() : { x: 0, y: 0, w: PLAN_W, h: PLAN_H });
 }
 const clamp01 = v => Math.min(1, Math.max(0, v));
 planCanvas.addEventListener('pointermove', e => {
+  if (objectDrag) {
+    const pt = pointerNorm(e);
+    const obj = currentObjects()[selectedObject];
+    if (obj) {
+      obj.x = clampNorm(pt[0] + objectDrag.dx);
+      obj.y = clampNorm(pt[1] + objectDrag.dy);
+    }
+    return;
+  }
   if (!drag || !layout || !layout.blank) return;
   const room = layout.rooms[selectedRoom];
   if (!room) return;
@@ -1282,6 +1893,7 @@ planCanvas.addEventListener('pointermove', e => {
 });
 for (const ev of ['pointerup', 'pointercancel']) {
   planCanvas.addEventListener(ev, () => {
+    if (objectDrag) { objectDrag = null; saveObjects(); }
     if (drag) { drag = null; saveLayout(); }
   });
 }
@@ -1417,6 +2029,8 @@ function drawCustomPlan(state, t, dt) {
     drawPerson(ctx, f, s.activity, s.breathing, t);
   });
 
+  drawObjects(ctx, layout.objects || [], r, selectedObject);
+
   // in-progress trace
   if (editing && draftPoints.length) {
     const pts = draftPoints.map(p => toCanvas(p, r));
@@ -1433,7 +2047,84 @@ function drawCustomPlan(state, t, dt) {
   }
 }
 
+/* ----- object palette ----- */
+let objectMode = false;       // palette over the generic demo plan
+let paletteType = null;       // armed object type awaiting placement
+let selectedObject = -1;
+let objectDrag = null;
+const DEMO_OBJECTS_KEY = STORAGE_KEY + '-demo-objects';
+let demoObjects = [];
+try {
+  const raw = localStorage.getItem(DEMO_OBJECTS_KEY);
+  if (raw) demoObjects = JSON.parse(raw).filter(o => OBJECT_SIZES[o.type]);
+} catch (e) { demoObjects = []; }
+function currentObjects() {
+  if (layout) { if (!Array.isArray(layout.objects)) layout.objects = []; return layout.objects; }
+  return demoObjects;
+}
+function saveObjects() {
+  if (layout) saveLayout();
+  else {
+    try { localStorage.setItem(DEMO_OBJECTS_KEY, JSON.stringify(demoObjects)); }
+    catch (e) { /* storage full: objects just won't persist */ }
+  }
+}
+function syncPalette() {
+  const open = objectMode || editing;
+  $('palette').classList.toggle('open', open);
+  $('btn-objects').textContent = objectMode ? 'Done with objects' : 'Add objects';
+  document.querySelectorAll('#palette-items button').forEach(b =>
+    b.classList.toggle('armed', b.dataset.type === paletteType));
+  const has = selectedObject >= 0 && currentObjects()[selectedObject];
+  $('btn-obj-rotate').disabled = !has;
+  $('btn-obj-delete').disabled = !has;
+}
+{
+  const wrap = $('palette-items');
+  for (const type of Object.keys(OBJECT_SIZES)) {
+    const b = document.createElement('button');
+    b.textContent = OBJECT_LABELS[type];
+    b.dataset.type = type;
+    b.onclick = () => {
+      paletteType = paletteType === type ? null : type;
+      if (paletteType)
+        setStatus(`Tap the plan to place the ${OBJECT_LABELS[type].toLowerCase()}. ` +
+                  'Drag objects to move them; Rotate/Delete act on the selected one.');
+      syncPalette();
+    };
+    wrap.appendChild(b);
+  }
+}
+$('btn-objects').onclick = () => {
+  if (layout) { setEditing(true); syncPalette(); return; }
+  objectMode = !objectMode;
+  paletteType = null;
+  if (!objectMode) selectedObject = -1;
+  planCanvas.classList.toggle('editing', objectMode);
+  setStatus(objectMode
+    ? 'Pick an object, then tap the plan to place it. Drag to move.'
+    : '');
+  syncPalette();
+};
+$('btn-obj-rotate').onclick = () => {
+  const obj = currentObjects()[selectedObject];
+  if (!obj) return;
+  obj.rot = rotateStep(obj.rot);
+  saveObjects();
+};
+$('btn-obj-delete').onclick = () => {
+  const objs = currentObjects();
+  if (!objs[selectedObject]) return;
+  objs.splice(selectedObject, 1);
+  selectedObject = -1;
+  saveObjects(); syncPalette();
+};
+// Keep palette visibility in step with the room editor.
+const _setEditing = setEditing;
+setEditing = function (on) { _setEditing(on); syncPalette(); };
+
 restoreLayout();
+syncPalette();
 
 let playing = true, t = 0, last = performance.now();
 const scrub = document.getElementById('scrub');
@@ -1483,6 +2174,30 @@ function frame(now) {
     const chip = document.getElementById('chip-occupied');
     chip.innerHTML = 'Rooms occupied <b>' + occCount + '</b>';
     chip.classList.toggle('live', occCount > 0);
+  }
+  const evs = eventsUpTo(t);
+  if (evs.length !== frame._evCount) {
+    frame._evCount = evs.length;
+    const ul = document.getElementById('feed-list');
+    ul.innerHTML = '';
+    if (!evs.length) {
+      ul.innerHTML = '<li class="empty-feed">No events yet in this replay.</li>';
+    }
+    for (const ev of evs.slice(-5).reverse()) {
+      const li = document.createElement('li');
+      if (ev.sim) li.className = 'sim-ev';
+      const ft = document.createElement('span');
+      ft.className = 'ft'; ft.textContent = 't=' + ev.t + 's';
+      const tx = document.createElement('span');
+      tx.textContent = ev.text;
+      li.append(ft, tx);
+      if (ev.sim) {
+        const tag = document.createElement('span');
+        tag.className = 'tag'; tag.textContent = 'SIMULATED';
+        li.appendChild(tag);
+      }
+      ul.appendChild(li);
+    }
   }
   if (layout) drawCustomPlan(state, t, playing ? dt * 2 : dt);
   else drawDemoPlan(state, t, playing ? dt * 2 : dt);
