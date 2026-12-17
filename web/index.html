@@ -10,6 +10,10 @@
          margin:0; padding:24px; max-width:960px; margin-inline:auto; }
   h1 { font-size:1.5rem; margin:0 0 4px; }
   .sub { color:#8b949e; margin:0 0 20px; }
+  .plan-wrap { background:#161b22; border:1px solid #30363d; border-radius:12px;
+               padding:12px; margin-bottom:16px; }
+  #plan { width:100%; height:auto; display:block; }
+  .plan-note { color:#8b949e; font-size:.82rem; margin:8px 4px 2px; line-height:1.45; }
   .rooms { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
   .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:16px; }
   .card h2 { margin:0 0 8px; font-size:1.1rem; text-transform:capitalize; }
@@ -17,7 +21,7 @@
   .occupied { background:#1f6feb; color:#fff; }
   .empty { background:#21262d; color:#8b949e; }
   .meta { color:#8b949e; font-size:.9rem; min-height:1.4em; }
-  canvas { width:100%; height:90px; display:block; margin-top:8px; }
+  .card canvas { width:100%; height:90px; display:block; margin-top:8px; }
   .controls { display:flex; gap:12px; align-items:center; margin:20px 0; }
   button { background:#21262d; color:#e6edf3; border:1px solid #30363d;
            border-radius:8px; padding:8px 16px; cursor:pointer; font-size:1rem; }
@@ -36,6 +40,14 @@ the bedroom node only hears neighbour interference through the wall.</p>
   <button id="play">Pause</button>
   <input type="range" id="scrub" min="0" max="1000" value="0">
   <span id="clock">t=0s</span>
+</div>
+
+<div class="plan-wrap">
+  <canvas id="plan" width="920" height="520"></canvas>
+  <p class="plan-note">Floor-plan view. CSI gives presence, activity and breathing per
+  room — not coordinates — so the figure's exact position and path are illustrative,
+  driven by the detected activity (wandering while moving, settling on the sofa
+  while still, ring pulsing at the measured breathing rate).</p>
 </div>
 
 <div class="rooms" id="rooms"></div>
@@ -98,6 +110,173 @@ function drawTrace(canvas, series, idx) {
   }
 }
 
+/* ---------- floor plan ---------- */
+// Room rectangles in plan coordinates (920x520). Sensed rooms map to demo
+// series by name; the rest of the house is drawn greyed, with no node.
+const PLAN = {
+  lounge:  { x: 20,  y: 20,  w: 450, h: 480, label: 'Lounge',  door: [470, 250],
+             seat: [245, 415], node: [48, 48] },
+  bedroom: { x: 560, y: 20,  w: 340, h: 280, label: 'Bedroom', door: [560, 160],
+             seat: [730, 150], node: [872, 48] },
+};
+const UNSENSED = [
+  { x: 470, y: 20,  w: 90,  h: 480, label: 'Hall' },
+  { x: 560, y: 300, w: 340, h: 200, label: 'Kitchen · no node' },
+];
+
+// Per-room figure state: eased position, facing, fade, trail.
+const figures = {};
+for (const room of roomNames) {
+  const p = PLAN[room];
+  figures[room] = { x: p.door[0], y: p.door[1], angle: Math.PI, alpha: 0,
+                    trail: [], wasOccupied: false };
+}
+
+function wanderTarget(room, t) {
+  const p = PLAN[room];
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  // Smooth deterministic path (sum of sines) kept inside the room.
+  const x = cx + Math.sin(t * 0.31) * p.w * 0.30 + Math.sin(t * 0.83 + 1.7) * p.w * 0.10;
+  const y = cy + Math.cos(t * 0.23 + 0.6) * p.h * 0.28 + Math.sin(t * 0.67) * p.h * 0.10;
+  return [x, y];
+}
+
+function drawPerson(ctx, f, activity, breathing, t) {
+  if (f.alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = f.alpha;
+  // trail
+  if (f.trail.length > 1) {
+    ctx.strokeStyle = 'rgba(88,166,255,0.35)';
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath();
+    f.trail.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.stroke();
+  }
+  // breathing ring while still
+  if (activity === 'still' && breathing) {
+    const phase = (t * breathing / 60) % 1;
+    ctx.strokeStyle = `rgba(63,185,80,${0.55 * (1 - phase)})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 24 + phase * 26, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(f.x + 3, f.y + 5, 17, 12, 0, 0, Math.PI * 2); ctx.fill();
+  // shoulders (top-down body)
+  ctx.fillStyle = activity === 'still' ? '#2ea043' : '#1f6feb';
+  ctx.beginPath(); ctx.arc(f.x, f.y, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2; ctx.stroke();
+  // head, offset toward facing direction
+  const hx = f.x + Math.cos(f.angle) * 4, hy = f.y + Math.sin(f.angle) * 4;
+  ctx.fillStyle = '#f0c8a0';
+  ctx.beginPath(); ctx.arc(hx, hy, 8.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+}
+
+function drawNode(ctx, x, y, motion, t) {
+  ctx.save();
+  // signal arcs, brighter with motion energy
+  const energy = Math.min(1, motion * 6);
+  for (let i = 1; i <= 3; i++) {
+    const r = i * 13 + ((t * 22) % 13);
+    ctx.strokeStyle = `rgba(210,153,34,${0.10 + 0.30 * energy})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, r, -0.4, Math.PI * 0.9); ctx.stroke();
+  }
+  ctx.fillStyle = '#d29922';
+  ctx.fillRect(x - 6, y - 6, 12, 12);
+  ctx.fillStyle = '#8b949e';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('ESP32', x + 10, y + 4);
+  ctx.restore();
+}
+
+function drawFurniture(ctx) {
+  ctx.save();
+  ctx.fillStyle = '#21262d'; ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1.5;
+  // lounge: TV bench (top), sofa (bottom), rug
+  ctx.fillRect(120, 34, 250, 18); ctx.strokeRect(120, 34, 250, 18);
+  ctx.fillStyle = '#8b949e'; ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText('TV', 238, 47);
+  ctx.fillStyle = 'rgba(88,166,255,0.05)';
+  ctx.fillRect(110, 150, 270, 200);
+  ctx.fillStyle = '#26313d';
+  ctx.beginPath(); ctx.roundRect(140, 408, 210, 58, 10); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8b949e'; ctx.fillText('sofa', 232, 442);
+  // bedroom: bed + wardrobe
+  ctx.fillStyle = '#26313d';
+  ctx.beginPath(); ctx.roundRect(640, 60, 180, 190, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#30363d'; ctx.fillRect(652, 72, 70, 36); ctx.fillRect(738, 72, 70, 36);
+  ctx.fillStyle = '#8b949e'; ctx.fillText('bed', 718, 180);
+  ctx.fillStyle = '#21262d'; ctx.fillRect(846, 120, 40, 160); ctx.strokeRect(846, 120, 40, 160);
+  ctx.restore();
+}
+
+function drawPlan(state, t, dt) {
+  const canvas = document.getElementById('plan');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (const r of UNSENSED) {
+    ctx.fillStyle = '#11161d';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = '#30363d'; ctx.lineWidth = 2;
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.fillStyle = '#6e7681'; ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText(r.label, r.x + 12, r.y + 24);
+  }
+  for (const room of roomNames) {
+    const p = PLAN[room], s = state[room];
+    ctx.fillStyle = s.occupied ? 'rgba(31,111,235,0.10)' : '#161b22';
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.strokeStyle = s.occupied ? '#1f6feb' : '#30363d';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(p.x, p.y, p.w, p.h);
+    // door gap
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(p.door[0] - 4, p.door[1] - 26, 8, 52);
+    ctx.fillStyle = '#e6edf3'; ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText(p.label, p.x + 14, p.y + p.h - 14);
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillStyle = s.occupied ? '#58a6ff' : '#6e7681';
+    const status = s.occupied
+      ? (s.activity === 'still' && s.breathing
+          ? `still · breathing ~${s.breathing} bpm` : s.activity)
+      : 'empty';
+    ctx.fillText(status, p.x + 14 + ctx.measureText(p.label).width + 24, p.y + p.h - 14);
+  }
+
+  drawFurniture(ctx);
+
+  for (const room of roomNames) {
+    const p = PLAN[room], s = state[room], f = figures[room];
+    // figure motion: enter from door, wander while moving, settle when
+    // still, head back to the door and fade on leaving
+    let target;
+    if (s.occupied && !f.wasOccupied) { f.x = p.door[0]; f.y = p.door[1]; f.trail = []; }
+    if (s.occupied) target = s.activity === 'still' ? p.seat : wanderTarget(room, t);
+    else target = p.door;
+    const speed = s.activity === 'still' ? 1.6 : 2.6;  // easing rate /s
+    const k = 1 - Math.exp(-speed * dt);
+    const dx = target[0] - f.x, dy = target[1] - f.y;
+    if (Math.hypot(dx, dy) > 2) f.angle = Math.atan2(dy, dx);
+    f.x += dx * k; f.y += dy * k;
+    f.alpha += ((s.occupied ? 1 : 0) - f.alpha) * (1 - Math.exp(-3 * dt));
+    if (s.occupied && s.activity === 'moving') {
+      f.trail.push([f.x, f.y]);
+      if (f.trail.length > 90) f.trail.shift();
+    } else if (f.trail.length) f.trail.shift();
+    f.wasOccupied = s.occupied;
+
+    drawNode(ctx, p.node[0], p.node[1], s.motion, t);
+    drawPerson(ctx, f, s.activity, s.breathing, t);
+  }
+}
+
 let playing = true, t = 0, last = performance.now();
 const scrub = document.getElementById('scrub');
 const clock = document.getElementById('clock');
@@ -107,16 +286,20 @@ playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? 'P
 scrub.oninput = () => { t = scrub.value / 1000 * duration; };
 
 function frame(now) {
-  if (playing) t += (now - last) / 1000 * 2;  // 2x speed
+  const dt = Math.min(0.1, (now - last) / 1000);
+  if (playing) t += dt * 2;  // 2x speed
   last = now;
   if (t > duration) t = 0;
   scrub.value = t / duration * 1000;
   clock.textContent = 't=' + t.toFixed(0) + 's';
+  const state = {};
   for (const room of roomNames) {
     const series = data.rooms[room];
     const i = indexAt(series, t);
     const { badge, meta, canvas } = cards[room];
     const occupied = series.occupied[i];
+    state[room] = { occupied, activity: series.activity[i],
+                    breathing: series.breathing[i], motion: series.motion[i] };
     badge.textContent = occupied ? series.activity[i] : 'empty';
     badge.className = 'badge ' + (occupied ? 'occupied' : 'empty');
     const breathing = series.breathing[i];
@@ -125,6 +308,7 @@ function frame(now) {
       (breathing ? ` · breathing ~${breathing} bpm` : '');
     drawTrace(canvas, series, i);
   }
+  drawPlan(state, t, playing ? dt * 2 : dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
