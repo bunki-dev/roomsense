@@ -22,6 +22,24 @@ simulated two-room scenario (person enters the lounge, sits, leaves; the
 bedroom node hears neighbour interference through the wall). No backend,
 no key. Regenerate its data with `python scripts/make_demo_data.py`.
 
+### Your own floor plan
+
+Two ways to put your house in the demo, both fully client-side (nothing is
+uploaded anywhere; the layout lives in your browser's local storage and can
+be exported/imported as JSON):
+
+- **Use my floor plan** — load an image of your house plan (e.g. one saved
+  from your property listing on realestate.com.au), then tap each room's
+  corners to trace it, name it, assign it a sensed series (or leave it
+  unsensed), and tap where the ESP32 node and the seat/bed spot are.
+- **Build my layout** — no image handy? Draw rooms as rectangles on a blank
+  canvas: drag to move, drag a corner to resize, name each room, assign a
+  series, place node + seat points.
+
+Either way the figure stays inside the room you drew. CSI gives presence,
+activity and breathing per room — not coordinates — so the figure's exact
+position remains illustrative, driven by the detected activity.
+
 ## Quickstart
 
 ```bash
@@ -137,6 +155,12 @@ python -m roomsense.mcp_server --rooms lounge,bedroom
    re-run the identical eval harness, publish the real numbers next to
    the simulator ones — including where they get worse.
 4. Adaptive baseline recalibration; per-room threshold tuning from data.
+5. Guided per-room calibration scan once hardware is in: capture an empty
+   baseline, then a labelled walk-through, per room — the "scan my house"
+   flow, done with CSI data rather than a camera.
+6. Future: native-app LiDAR room scanning (e.g. iPhone RoomPlan) to generate
+   the floor plan automatically — needs a native app, so it is roadmap only;
+   the web demo's upload/builder covers layout setup today.
 
 ## Related work
 

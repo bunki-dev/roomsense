@@ -13,7 +13,26 @@
   .plan-wrap { background:#161b22; border:1px solid #30363d; border-radius:12px;
                padding:12px; margin-bottom:16px; }
   #plan { width:100%; height:auto; display:block; }
+  #plan.editing { touch-action:none; cursor:crosshair;
+                  outline:2px dashed #d29922; outline-offset:-2px; }
   .plan-note { color:#8b949e; font-size:.82rem; margin:8px 4px 2px; line-height:1.45; }
+  .plan-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .plan-tools button, .editor button { font-size:.88rem; padding:7px 12px; }
+  .editor { display:none; margin-top:10px; padding:12px; border:1px solid #d29922;
+            border-radius:8px; background:#1a1f27; }
+  .editor.open { display:block; }
+  .editor .step { color:#e6edf3; font-size:.92rem; margin:0 0 10px; line-height:1.45; }
+  .editor .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+                 margin-bottom:8px; }
+  .editor input[type=text], .editor select {
+    background:#0d1117; color:#e6edf3; border:1px solid #30363d;
+    border-radius:8px; padding:7px 10px; font-size:.9rem; }
+  .editor .roomlist { font-size:.88rem; color:#8b949e; margin:6px 0 0; padding:0;
+                      list-style:none; }
+  .editor .roomlist li { display:flex; justify-content:space-between; gap:8px;
+                         padding:4px 0; border-top:1px solid #21262d; }
+  .editor .roomlist button { padding:2px 9px; font-size:.8rem; }
+  .status { color:#d29922; font-size:.85rem; min-height:1.2em; margin:6px 4px 0; }
   .rooms { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
   .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:16px; }
   .card h2 { margin:0 0 8px; font-size:1.1rem; text-transform:capitalize; }
@@ -44,10 +63,43 @@ the bedroom node only hears neighbour interference through the wall.</p>
 
 <div class="plan-wrap">
   <canvas id="plan" width="920" height="520"></canvas>
+  <div class="plan-tools">
+    <button id="btn-upload">Use my floor plan</button>
+    <button id="btn-build">Build my layout</button>
+    <button id="btn-edit" hidden>Edit rooms</button>
+    <button id="btn-reset" hidden>Reset to demo layout</button>
+    <button id="btn-export" hidden>Export layout</button>
+    <button id="btn-import">Import layout</button>
+    <input type="file" id="file-plan" accept="image/png,image/jpeg,image/webp" hidden>
+    <input type="file" id="file-layout" accept="application/json,.json" hidden>
+  </div>
+  <div class="editor" id="editor">
+    <p class="step" id="editor-step"></p>
+    <div class="row">
+      <input type="text" id="room-name" placeholder="Room name" size="14">
+      <select id="room-series"></select>
+    </div>
+    <div class="row">
+      <button id="btn-add-room" hidden>Add room</button>
+      <button id="btn-place-node" hidden>Place node</button>
+      <button id="btn-place-seat" hidden>Place seat</button>
+      <button id="btn-close-poly">Close room shape</button>
+      <button id="btn-undo-point">Undo point</button>
+      <button id="btn-skip-place">Skip node/seat</button>
+      <button id="btn-clear-rooms">Clear all rooms</button>
+      <button id="btn-done-edit">Done</button>
+    </div>
+    <ul class="roomlist" id="room-list"></ul>
+  </div>
+  <p class="status" id="plan-status"></p>
   <p class="plan-note">Floor-plan view. CSI gives presence, activity and breathing per
   room — not coordinates — so the figure's exact position and path are illustrative,
-  driven by the detected activity (wandering while moving, settling on the sofa
-  while still, ring pulsing at the measured breathing rate).</p>
+  driven by the detected activity (wandering while moving, settling while still,
+  ring pulsing at the measured breathing rate). "Use my floor plan" lets you load
+  your own house plan (e.g. an image saved from your property listing on
+  realestate.com.au) and trace your rooms over it, or "Build my layout" to
+  draw rooms as rectangles on a blank canvas. The image stays on this device —
+  nothing is uploaded anywhere; the layout is kept in this browser's local storage.</p>
 </div>
 
 <div class="rooms" id="rooms"></div>
@@ -110,7 +162,66 @@ function drawTrace(canvas, series, idx) {
   }
 }
 
-/* ---------- floor plan ---------- */
+/* pure:start — geometry helpers, unit-checked headlessly */
+// Coordinates in a custom layout are normalised 0..1 over the plan image.
+function pointInPolygon(pt, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) &&
+        pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function polygonCentroid(poly) {
+  let x = 0, y = 0;
+  for (const p of poly) { x += p[0]; y += p[1]; }
+  return [x / poly.length, y / poly.length];
+}
+function polygonBBox(poly) {
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs),
+           y0: Math.min(...ys), y1: Math.max(...ys) };
+}
+// A point guaranteed inside the polygon. The vertex-average centroid can
+// fall outside (or on a vertex of) a concave room, so scan a coarse grid
+// over the bounding box for the inside point nearest the centroid.
+function interiorPoint(poly) {
+  const c = polygonCentroid(poly);
+  if (pointInPolygon(c, poly)) return c;
+  const bb = polygonBBox(poly);
+  let best = null, bestD = Infinity;
+  for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) {
+    const q = [bb.x0 + (bb.x1 - bb.x0) * i / 20,
+               bb.y0 + (bb.y1 - bb.y0) * j / 20];
+    if (!pointInPolygon(q, poly)) continue;
+    const d = (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2;
+    if (d < bestD) { bestD = d; best = q; }
+  }
+  return best || c;
+}
+// Pull a point toward an interior anchor until it sits inside the polygon.
+function clampToPolygon(pt, poly) {
+  if (pointInPolygon(pt, poly)) return pt;
+  const c = interiorPoint(poly);
+  let lo = 0, hi = 1;  // fraction of the way from centroid to pt
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    const q = [c[0] + (pt[0] - c[0]) * mid, c[1] + (pt[1] - c[1]) * mid];
+    if (pointInPolygon(q, poly)) lo = mid; else hi = mid;
+  }
+  lo *= 0.97;  // stay strictly inside, not on an edge/vertex
+  return [c[0] + (pt[0] - c[0]) * lo, c[1] + (pt[1] - c[1]) * lo];
+}
+// Fit an image into a box preserving aspect ratio; returns draw rect.
+function fitRect(imgW, imgH, boxW, boxH) {
+  const s = Math.min(boxW / imgW, boxH / imgH);
+  const w = imgW * s, h = imgH * s;
+  return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
+}
+/* pure:end */
+
+/* ---------- generic demo floor plan ---------- */
 // Room rectangles in plan coordinates (920x520). Sensed rooms map to demo
 // series by name; the rest of the house is drawn greyed, with no node.
 const PLAN = {
@@ -216,7 +327,7 @@ function drawFurniture(ctx) {
   ctx.restore();
 }
 
-function drawPlan(state, t, dt) {
+function drawDemoPlan(state, t, dt) {
   const canvas = document.getElementById('plan');
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -277,6 +388,531 @@ function drawPlan(state, t, dt) {
   }
 }
 
+/* ---------- custom floor plan (bring your own image) ---------- */
+// layout = { image: dataURL, rooms: [{ name, series|null,
+//   polygon: [[x,y]...] normalised, node: [x,y]|null, seat: [x,y]|null }] }
+// Everything is client-side: the image never leaves this device.
+const STORAGE_KEY = 'roomsense-layout-v1';
+let layout = null;          // active custom layout, or null for demo layout
+let planImage = null;       // HTMLImageElement for layout.image
+let editing = false;
+let editStep = 'trace';     // trace -> node -> seat
+let draftPoints = [];       // normalised points of the room being traced
+let draftRoom = null;       // room awaiting node/seat placement
+let selectedRoom = -1;      // blank-layout editor selection
+let drag = null;            // {kind:'move'|'resize', corner, start, orig}
+const customFigures = {};   // room index -> figure state (canvas coords)
+
+const $ = id => document.getElementById(id);
+const planCanvas = $('plan');
+
+function setStatus(msg) { $('plan-status').textContent = msg || ''; }
+
+function imageRect() {
+  if (!planImage || (layout && layout.blank))
+    return { x: 0, y: 0, w: planCanvas.width, h: planCanvas.height };
+  return fitRect(planImage.naturalWidth, planImage.naturalHeight,
+                 planCanvas.width, planCanvas.height);
+}
+const toCanvas = ([nx, ny], r) => [r.x + nx * r.w, r.y + ny * r.h];
+const toNorm = ([cx, cy], r) => [(cx - r.x) / r.w, (cy - r.y) / r.h];
+
+function saveLayout() {
+  if (!layout) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+  } catch (e) {
+    setStatus('Layout is too large for browser storage — use Export layout to keep a copy.');
+  }
+}
+
+function setLayout(newLayout, { save = true } = {}) {
+  layout = newLayout;
+  planImage = null;
+  for (const k of Object.keys(customFigures)) delete customFigures[k];
+  const has = !!layout;
+  $('btn-edit').hidden = !has;
+  $('btn-reset').hidden = !has;
+  $('btn-export').hidden = !has;
+  if (!has) { setEditing(false); return; }
+  if (layout.image) {
+    const img = new Image();
+    img.onload = () => { planImage = img; };
+    img.src = layout.image;
+  }
+  const blank = !!layout.blank;
+  $('btn-add-room').hidden = !blank;
+  $('btn-place-node').hidden = !blank;
+  $('btn-place-seat').hidden = !blank;
+  $('btn-close-poly').hidden = blank;
+  $('btn-undo-point').hidden = blank;
+  if (save) saveLayout();
+  refreshRoomList();
+}
+
+function restoreLayout() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && (saved.image || saved.blank) && Array.isArray(saved.rooms)) {
+      setLayout(saved, { save: false });
+      setStatus('Your floor plan restored from this browser.');
+    }
+  } catch (e) { /* corrupted storage: fall back to demo layout */ }
+}
+
+// Downscale to max 1400px wide so the data URL fits localStorage.
+function fileToDataURL(file, done) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const scale = Math.min(1, 1400 / img.naturalWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale);
+    c.height = Math.round(img.naturalHeight * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';  // floor plans are usually dark lines on white
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    done(c.toDataURL('image/jpeg', 0.85));
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); setStatus('Could not read that image.'); };
+  img.src = url;
+}
+
+$('btn-upload').onclick = () => $('file-plan').click();
+$('file-plan').onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  fileToDataURL(file, dataURL => {
+    setLayout({ image: dataURL, rooms: layout ? layout.rooms : [] });
+    setStatus('Floor plan loaded. Now trace each room: tap its corners on the plan.');
+    setEditing(true);
+  });
+};
+
+function rectRoom(name, series, x0, y0, x1, y1) {
+  return { name, series,
+           polygon: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+           node: [x0 + 0.03, y0 + 0.05], seat: [(x0 + x1) / 2, y1 - 0.08] };
+}
+$('btn-build').onclick = () => {
+  const rooms = layout && layout.rooms.length ? layout.rooms : [
+    rectRoom('Lounge', 'lounge', 0.03, 0.05, 0.52, 0.95),
+    rectRoom('Bedroom', 'bedroom', 0.62, 0.05, 0.97, 0.55),
+    rectRoom('Kitchen', null, 0.62, 0.60, 0.97, 0.95),
+  ];
+  setLayout({ blank: true, rooms });
+  selectedRoom = 0;
+  setStatus('Drag rooms to move them, drag a corner to resize. ' +
+            'Tap a room to select it, then name it and pick its series.');
+  setEditing(true);
+  syncEditorInputs();
+};
+$('btn-add-room').onclick = () => {
+  if (!layout) return;
+  layout.rooms.push(rectRoom(`Room ${layout.rooms.length + 1}`, null,
+                             0.38, 0.38, 0.62, 0.62));
+  selectedRoom = layout.rooms.length - 1;
+  saveLayout(); refreshRoomList(); syncEditorInputs();
+};
+function startPlacement(step) {
+  if (!layout || selectedRoom < 0 || !layout.rooms[selectedRoom]) {
+    setStatus('Tap a room first to select it.');
+    return;
+  }
+  draftRoom = layout.rooms[selectedRoom];
+  editStep = step;
+  updateEditorStep();
+}
+$('btn-place-node').onclick = () => startPlacement('node');
+$('btn-place-seat').onclick = () => startPlacement('seat');
+function syncEditorInputs() {
+  const room = layout && layout.rooms[selectedRoom];
+  $('room-name').value = room ? room.name : '';
+  $('room-series').value = room && room.series ? room.series : '';
+}
+$('room-name').addEventListener('input', () => {
+  if (layout && layout.blank && layout.rooms[selectedRoom]) {
+    layout.rooms[selectedRoom].name = $('room-name').value || 'Room';
+    saveLayout(); refreshRoomList();
+  }
+});
+$('room-series').addEventListener('change', () => {
+  if (layout && layout.blank && layout.rooms[selectedRoom]) {
+    layout.rooms[selectedRoom].series = $('room-series').value || null;
+    saveLayout(); refreshRoomList();
+  }
+});
+
+$('btn-reset').onclick = () => {
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  setLayout(null);
+  setStatus('Back to the demo layout.');
+};
+
+$('btn-export').onclick = () => {
+  if (!layout) return;
+  const blob = new Blob([JSON.stringify(layout, null, 2)],
+                        { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'roomsense-layout.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('btn-import').onclick = () => $('file-layout').click();
+$('file-layout').onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  file.text().then(text => {
+    const parsed = JSON.parse(text);
+    if ((!parsed.image && !parsed.blank) || !Array.isArray(parsed.rooms)) throw new Error('shape');
+    setLayout(parsed);
+    setStatus('Layout imported.');
+  }).catch(() => setStatus('That file is not a roomsense layout.'));
+};
+
+/* ----- editor ----- */
+function setEditing(on) {
+  editing = on && !!layout;
+  $('editor').classList.toggle('open', editing);
+  planCanvas.classList.toggle('editing', editing);
+  if (editing) { editStep = 'trace'; draftPoints = []; draftRoom = null; }
+  updateEditorStep();
+  refreshRoomList();
+}
+$('btn-edit').onclick = () => setEditing(!editing);
+$('btn-done-edit').onclick = () => { setEditing(false); setStatus(''); };
+
+function updateEditorStep() {
+  const el = $('editor-step');
+  if (!editing) { el.textContent = ''; return; }
+  if (layout && layout.blank && editStep === 'trace') {
+    el.textContent = 'Drag a room to move it, drag its corner to resize. ' +
+      'Tap a room to select it, then set its name/series above, or use ' +
+      '"Place node" / "Place seat" and tap the spot.';
+  } else if (editStep === 'trace') {
+    el.textContent = draftPoints.length
+      ? `${draftPoints.length} point(s). Keep tapping corners, then tap the first ` +
+        'point (or "Close room shape") to finish the room.'
+      : 'Tap the corners of a room on the plan to trace it. Name it and pick ' +
+        'which sensed series drives it (or "unsensed").';
+  } else if (editStep === 'node') {
+    el.textContent = `Tap where the ESP32 node sits in "${draftRoom.name}" ` +
+                     '(or Skip).';
+  } else {
+    el.textContent = `Tap the seat/bed spot in "${draftRoom.name}" — where the ` +
+                     'figure settles when the person is still (or Skip).';
+  }
+}
+
+function refreshRoomList() {
+  const ul = $('room-list');
+  ul.innerHTML = '';
+  if (!layout) return;
+  layout.rooms.forEach((room, i) => {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.textContent = `${room.name} — ${room.series ? 'sensed: ' + room.series : 'unsensed'}`;
+    const btn = document.createElement('button');
+    btn.textContent = 'Delete';
+    btn.onclick = () => {
+      layout.rooms.splice(i, 1);
+      delete customFigures[i];
+      saveLayout(); refreshRoomList();
+    };
+    if (layout.blank) span.onclick = () => {
+      selectedRoom = i; syncEditorInputs(); };
+    li.append(span, btn);
+    ul.appendChild(li);
+  });
+}
+
+// Series picker: demo series names + unsensed.
+{
+  const sel = $('room-series');
+  for (const name of roomNames) {
+    const o = document.createElement('option');
+    o.value = name; o.textContent = 'Sensed: ' + name;
+    sel.appendChild(o);
+  }
+  const o = document.createElement('option');
+  o.value = ''; o.textContent = 'Unsensed (no node)';
+  sel.appendChild(o);
+}
+
+function finishTrace() {
+  if (draftPoints.length < 3) {
+    setStatus('A room needs at least 3 points.');
+    return;
+  }
+  const name = $('room-name').value.trim() ||
+               `Room ${layout.rooms.length + 1}`;
+  const series = $('room-series').value || null;
+  draftRoom = { name, series, polygon: draftPoints, node: null, seat: null };
+  layout.rooms.push(draftRoom);
+  draftPoints = [];
+  $('room-name').value = '';
+  editStep = series ? 'node' : 'seat';
+  saveLayout(); refreshRoomList(); updateEditorStep();
+}
+
+function finishPlacement() {
+  draftRoom = null;
+  editStep = 'trace';
+  saveLayout(); refreshRoomList(); updateEditorStep();
+  setStatus('Room saved. Trace another, or tap Done.');
+}
+
+$('btn-close-poly').onclick = () => { if (editStep === 'trace') finishTrace(); };
+$('btn-undo-point').onclick = () => {
+  if (editStep === 'trace') { draftPoints.pop(); updateEditorStep(); }
+};
+$('btn-skip-place').onclick = () => {
+  if (editStep === 'node') { editStep = 'seat'; updateEditorStep(); }
+  else if (editStep === 'seat') finishPlacement();
+};
+$('btn-clear-rooms').onclick = () => {
+  if (!layout) return;
+  layout.rooms = [];
+  draftPoints = []; draftRoom = null; editStep = 'trace';
+  for (const k of Object.keys(customFigures)) delete customFigures[k];
+  saveLayout(); refreshRoomList(); updateEditorStep();
+};
+
+planCanvas.addEventListener('pointerdown', e => {
+  if (!editing || !layout) return;
+  e.preventDefault();
+  const rect = planCanvas.getBoundingClientRect();
+  const cx = (e.clientX - rect.left) / rect.width * planCanvas.width;
+  const cy = (e.clientY - rect.top) / rect.height * planCanvas.height;
+  const r = imageRect();
+  const pt = toNorm([cx, cy], r);
+  if (pt[0] < 0 || pt[0] > 1 || pt[1] < 0 || pt[1] > 1) return;
+
+  if (layout.blank && editStep === 'trace') {
+    // Corner of the selected room -> resize; inside a room -> select+move.
+    const sel = layout.rooms[selectedRoom];
+    if (sel) {
+      const bb = polygonBBox(sel.polygon);
+      const corners = [[bb.x0, bb.y0], [bb.x1, bb.y0], [bb.x1, bb.y1], [bb.x0, bb.y1]];
+      const ci = corners.findIndex(c => {
+        const [px, py] = toCanvas(c, r);
+        return Math.hypot(cx - px, cy - py) < 24;
+      });
+      if (ci >= 0) {
+        drag = { kind: 'resize', corner: ci, orig: bb };
+        return;
+      }
+    }
+    for (let i = layout.rooms.length - 1; i >= 0; i--) {
+      if (pointInPolygon(pt, layout.rooms[i].polygon)) {
+        selectedRoom = i;
+        syncEditorInputs();
+        drag = { kind: 'move', start: pt,
+                 orig: layout.rooms[i].polygon.map(q => [...q]),
+                 node: layout.rooms[i].node && [...layout.rooms[i].node],
+                 seat: layout.rooms[i].seat && [...layout.rooms[i].seat] };
+        return;
+      }
+    }
+    return;
+  }
+  if (editStep === 'trace') {
+    // Tap near the first point closes the polygon.
+    if (draftPoints.length >= 3) {
+      const [fx, fy] = toCanvas(draftPoints[0], r);
+      if (Math.hypot(cx - fx, cy - fy) < 22) { finishTrace(); return; }
+    }
+    draftPoints.push(pt);
+    updateEditorStep();
+  } else if (editStep === 'node') {
+    draftRoom.node = pt;
+    if (layout.blank) { finishPlacement(); return; }
+    editStep = 'seat';
+    saveLayout(); updateEditorStep();
+  } else if (editStep === 'seat') {
+    draftRoom.seat = pt;
+    finishPlacement();
+  }
+});
+planCanvas.addEventListener('dblclick', e => {
+  if (editing && editStep === 'trace') { e.preventDefault(); finishTrace(); }
+});
+
+function pointerNorm(e) {
+  const rect = planCanvas.getBoundingClientRect();
+  const cx = (e.clientX - rect.left) / rect.width * planCanvas.width;
+  const cy = (e.clientY - rect.top) / rect.height * planCanvas.height;
+  return toNorm([cx, cy], imageRect());
+}
+const clamp01 = v => Math.min(1, Math.max(0, v));
+planCanvas.addEventListener('pointermove', e => {
+  if (!drag || !layout || !layout.blank) return;
+  const room = layout.rooms[selectedRoom];
+  if (!room) return;
+  const pt = pointerNorm(e);
+  if (drag.kind === 'move') {
+    const bb = polygonBBox(drag.orig);
+    let dx = pt[0] - drag.start[0], dy = pt[1] - drag.start[1];
+    dx = Math.min(Math.max(dx, -bb.x0), 1 - bb.x1);
+    dy = Math.min(Math.max(dy, -bb.y0), 1 - bb.y1);
+    room.polygon = drag.orig.map(([x, y]) => [x + dx, y + dy]);
+    if (drag.node) room.node = [drag.node[0] + dx, drag.node[1] + dy];
+    if (drag.seat) room.seat = [drag.seat[0] + dx, drag.seat[1] + dy];
+  } else {
+    let { x0, y0, x1, y1 } = drag.orig;
+    if (drag.corner === 0 || drag.corner === 3) x0 = clamp01(pt[0]);
+    if (drag.corner === 1 || drag.corner === 2) x1 = clamp01(pt[0]);
+    if (drag.corner === 0 || drag.corner === 1) y0 = clamp01(pt[1]);
+    if (drag.corner === 2 || drag.corner === 3) y1 = clamp01(pt[1]);
+    if (x1 - x0 < 0.06 || y1 - y0 < 0.06) return;  // minimum room size
+    room.polygon = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  }
+});
+for (const ev of ['pointerup', 'pointercancel']) {
+  planCanvas.addEventListener(ev, () => {
+    if (drag) { drag = null; saveLayout(); }
+  });
+}
+
+function drawCustomPlan(state, t, dt) {
+  const ctx = planCanvas.getContext('2d');
+  ctx.clearRect(0, 0, planCanvas.width, planCanvas.height);
+  const r = imageRect();
+  if (planImage && !layout.blank) {
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(planImage, r.x, r.y, r.w, r.h);
+    ctx.restore();
+  } else if (layout.blank) {
+    ctx.fillStyle = '#11161d';
+    ctx.fillRect(0, 0, planCanvas.width, planCanvas.height);
+    ctx.strokeStyle = 'rgba(48,54,61,0.55)'; ctx.lineWidth = 1;
+    for (let x = 0; x <= planCanvas.width; x += 46) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, planCanvas.height); ctx.stroke();
+    }
+    for (let y = 0; y <= planCanvas.height; y += 46) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(planCanvas.width, y); ctx.stroke();
+    }
+  }
+
+  layout.rooms.forEach((room, idx) => {
+    const s = room.series ? state[room.series]
+                          : { occupied: false, activity: 'empty',
+                              breathing: null, motion: 0 };
+    const poly = room.polygon.map(p => toCanvas(p, r));
+    ctx.beginPath();
+    poly.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = s.occupied ? 'rgba(31,111,235,0.28)'
+                    : layout.blank ? 'rgba(88,166,255,0.07)' : 'rgba(13,17,23,0.08)';
+    ctx.fill();
+    const isSel = editing && layout.blank && idx === selectedRoom;
+    ctx.strokeStyle = isSel ? '#d29922'
+                    : s.occupied ? '#1f6feb' : 'rgba(88,166,255,0.75)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // label + status at centroid, with a dark backing for legibility
+    const [lx, ly] = toCanvas(polygonCentroid(room.polygon), r);
+    const status = !room.series ? 'unsensed'
+      : s.occupied
+        ? (s.activity === 'still' && s.breathing
+            ? `still · breathing ~${s.breathing} bpm` : s.activity)
+        : 'empty';
+    ctx.font = '600 15px system-ui, sans-serif';
+    const wName = ctx.measureText(room.name).width;
+    ctx.font = '13px system-ui, sans-serif';
+    const wStatus = ctx.measureText(status).width;
+    const bw = Math.max(wName, wStatus) + 16;
+    ctx.fillStyle = 'rgba(13,17,23,0.72)';
+    ctx.beginPath(); ctx.roundRect(lx - bw / 2, ly - 24, bw, 42, 7); ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e6edf3'; ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText(room.name, lx, ly - 6);
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillStyle = s.occupied ? '#58a6ff' : '#9aa4b2';
+    ctx.fillText(status, lx, ly + 12);
+    ctx.textAlign = 'left';
+
+    if (editing && layout.blank && idx === selectedRoom) {
+      ctx.fillStyle = '#d29922';
+      for (const [hx, hy] of poly) ctx.fillRect(hx - 6, hy - 6, 12, 12);
+    }
+    if (room.node) {
+      const [nx, ny] = toCanvas(room.node, r);
+      drawNode(ctx, nx, ny, s.motion, t);
+    }
+    if (room.seat && editing) {
+      const [sx, sy] = toCanvas(room.seat, r);
+      ctx.strokeStyle = '#3fb950'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // figure, constrained to the traced polygon
+    if (!room.series) return;
+    let f = customFigures[idx];
+    if (!f) {
+      const [fx, fy] = toCanvas(polygonCentroid(room.polygon), r);
+      f = customFigures[idx] = { x: fx, y: fy, angle: 0, alpha: 0,
+                                 trail: [], wasOccupied: false };
+    }
+    const centroid = interiorPoint(room.polygon);
+    let targetN;
+    if (s.occupied && !f.wasOccupied) {
+      const [fx, fy] = toCanvas(centroid, r);
+      f.x = fx; f.y = fy; f.trail = [];
+    }
+    if (!s.occupied) targetN = centroid;
+    else if (s.activity === 'still') targetN = room.seat || centroid;
+    else {
+      const bb = polygonBBox(room.polygon);
+      const wobble = [centroid[0] + Math.sin(t * 0.31 + idx * 2.1) * (bb.x1 - bb.x0) * 0.32
+                        + Math.sin(t * 0.83) * (bb.x1 - bb.x0) * 0.10,
+                      centroid[1] + Math.cos(t * 0.23 + idx * 1.3) * (bb.y1 - bb.y0) * 0.32
+                        + Math.sin(t * 0.67) * (bb.y1 - bb.y0) * 0.10];
+      targetN = clampToPolygon(wobble, room.polygon);
+    }
+    const target = toCanvas(targetN, r);
+    const speed = s.activity === 'still' ? 1.6 : 2.6;
+    const k = 1 - Math.exp(-speed * dt);
+    const dx = target[0] - f.x, dy = target[1] - f.y;
+    if (Math.hypot(dx, dy) > 2) f.angle = Math.atan2(dy, dx);
+    f.x += dx * k; f.y += dy * k;
+    f.alpha += ((s.occupied ? 1 : 0) - f.alpha) * (1 - Math.exp(-3 * dt));
+    if (s.occupied && s.activity === 'moving') {
+      f.trail.push([f.x, f.y]);
+      if (f.trail.length > 90) f.trail.shift();
+    } else if (f.trail.length) f.trail.shift();
+    f.wasOccupied = s.occupied;
+    drawPerson(ctx, f, s.activity, s.breathing, t);
+  });
+
+  // in-progress trace
+  if (editing && draftPoints.length) {
+    const pts = draftPoints.map(p => toCanvas(p, r));
+    ctx.strokeStyle = '#d29922'; ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    pts.forEach(([x, y], i) => {
+      ctx.fillStyle = i === 0 ? '#3fb950' : '#d29922';
+      ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 5, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+}
+
+restoreLayout();
+
 let playing = true, t = 0, last = performance.now();
 const scrub = document.getElementById('scrub');
 const clock = document.getElementById('clock');
@@ -308,7 +944,8 @@ function frame(now) {
       (breathing ? ` · breathing ~${breathing} bpm` : '');
     drawTrace(canvas, series, i);
   }
-  drawPlan(state, t, playing ? dt * 2 : dt);
+  if (layout) drawCustomPlan(state, t, playing ? dt * 2 : dt);
+  else drawDemoPlan(state, t, playing ? dt * 2 : dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
