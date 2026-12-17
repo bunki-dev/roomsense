@@ -5,64 +5,158 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>roomsense — WiFi CSI presence sensing (simulator demo)</title>
 <style>
-  :root { color-scheme: dark; }
-  body { font-family: system-ui, sans-serif; background:#0d1117; color:#e6edf3;
-         margin:0; padding:24px; max-width:960px; margin-inline:auto; }
-  h1 { font-size:1.5rem; margin:0 0 4px; }
-  .sub { color:#8b949e; margin:0 0 20px; }
-  .plan-wrap { background:#161b22; border:1px solid #30363d; border-radius:12px;
-               padding:12px; margin-bottom:16px; }
-  #plan { width:100%; height:auto; display:block; }
+  :root { color-scheme: dark;
+          --bg:#0b0f14; --panel:#141a22; --panel2:#1a212c; --line:#2b3542;
+          --text:#e8eef5; --muted:#93a1b1; --blue:#2f7df6; --cyan:#58a6ff;
+          --green:#3fb950; --amber:#e0a83c; }
+  * { box-sizing:border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         background:
+           radial-gradient(900px 420px at 15% -80px, rgba(47,125,246,.16), transparent 60%),
+           radial-gradient(700px 380px at 95% 0, rgba(63,185,80,.08), transparent 55%),
+           var(--bg);
+         color:var(--text); margin:0; padding:26px 20px 34px;
+         max-width:980px; margin-inline:auto; line-height:1.5; }
+  header { display:flex; flex-wrap:wrap; align-items:baseline; gap:10px 14px; }
+  h1 { font-size:1.85rem; letter-spacing:-.02em; margin:0; font-weight:750; }
+  h1 .dot { color:var(--cyan); }
+  .chips { display:flex; flex-wrap:wrap; gap:7px; margin-left:auto; }
+  .chip { font-size:.78rem; font-weight:600; letter-spacing:.02em;
+          padding:4px 11px; border-radius:999px; color:var(--muted);
+          background:rgba(255,255,255,.045); border:1px solid var(--line);
+          transition:color .4s, border-color .4s, background .4s; }
+  .chip b { color:var(--text); font-weight:700; }
+  .chip.live { color:#bcd7ff; border-color:rgba(88,166,255,.55);
+               background:rgba(47,125,246,.16); }
+  .chip.sim { color:#f3d9a4; border-color:rgba(224,168,60,.45);
+              background:rgba(224,168,60,.10); }
+  .sub { color:var(--muted); margin:10px 0 18px; max-width:72ch; }
+  .sub strong { color:var(--text); }
+  .plan-wrap { background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,0) 140px), var(--panel);
+               border:1px solid var(--line); border-radius:16px;
+               padding:14px; margin-bottom:16px;
+               box-shadow:0 18px 44px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.05); }
+  #plan { width:100%; height:auto; display:block; border-radius:10px;
+          background:#0e1319; }
   #plan.editing { touch-action:none; cursor:crosshair;
-                  outline:2px dashed #d29922; outline-offset:-2px; }
-  .plan-note { color:#8b949e; font-size:.82rem; margin:8px 4px 2px; line-height:1.45; }
-  .plan-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
-  .plan-tools button, .editor button { font-size:.88rem; padding:7px 12px; }
-  .editor { display:none; margin-top:10px; padding:12px; border:1px solid #d29922;
-            border-radius:8px; background:#1a1f27; }
+                  outline:2px dashed var(--amber); outline-offset:-2px; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 16px; margin:11px 4px 0;
+            font-size:.8rem; color:var(--muted); }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sw { width:11px; height:11px; border-radius:50%; flex:none;
+        box-shadow:0 0 0 2px rgba(255,255,255,.08); }
+  .sw.occ { background:var(--blue); } .sw.still { background:var(--green); }
+  .sw.breath { background:transparent; border:2px solid var(--green); width:8px; height:8px; }
+  .sw.node { background:var(--amber); border-radius:3px; }
+  .sw.unsensed { background:#39434f; }
+  .plan-note { color:var(--muted); font-size:.83rem; margin:9px 4px 2px; line-height:1.5; }
+  .plan-tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .plan-tools button, .editor button { font-size:.88rem; padding:7px 13px; }
+  .editor { display:none; margin-top:12px; padding:14px;
+            border:1px solid rgba(224,168,60,.55); border-radius:12px;
+            background:linear-gradient(180deg, rgba(224,168,60,.06), transparent 90px), var(--panel2); }
   .editor.open { display:block; }
-  .editor .step { color:#e6edf3; font-size:.92rem; margin:0 0 10px; line-height:1.45; }
+  .editor .step { color:var(--text); font-size:.93rem; margin:0 0 11px; line-height:1.5; }
   .editor .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center;
-                 margin-bottom:8px; }
+                 margin-bottom:9px; }
   .editor input[type=text], .editor select {
-    background:#0d1117; color:#e6edf3; border:1px solid #30363d;
-    border-radius:8px; padding:7px 10px; font-size:.9rem; }
-  .editor .roomlist { font-size:.88rem; color:#8b949e; margin:6px 0 0; padding:0;
+    background:#0d1218; color:var(--text); border:1px solid var(--line);
+    border-radius:9px; padding:8px 11px; font-size:.9rem; }
+  .editor input[type=text]:focus, .editor select:focus {
+    outline:2px solid rgba(88,166,255,.6); outline-offset:1px; border-color:transparent; }
+  .editor .roomlist { font-size:.88rem; color:var(--muted); margin:6px 0 0; padding:0;
                       list-style:none; }
   .editor .roomlist li { display:flex; justify-content:space-between; gap:8px;
-                         padding:4px 0; border-top:1px solid #21262d; }
-  .editor .roomlist button { padding:2px 9px; font-size:.8rem; }
-  .status { color:#d29922; font-size:.85rem; min-height:1.2em; margin:6px 4px 0; }
+                         padding:5px 0; border-top:1px solid #222b36; }
+  .editor .roomlist button { padding:2px 10px; font-size:.8rem; }
+  .status { color:var(--amber); font-size:.86rem; min-height:1.2em; margin:7px 4px 0; }
   .rooms { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
-  .card { background:#161b22; border:1px solid #30363d; border-radius:12px; padding:16px; }
-  .card h2 { margin:0 0 8px; font-size:1.1rem; text-transform:capitalize; }
-  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.85rem; }
-  .occupied { background:#1f6feb; color:#fff; }
-  .empty { background:#21262d; color:#8b949e; }
-  .meta { color:#8b949e; font-size:.9rem; min-height:1.4em; }
-  .card canvas { width:100%; height:90px; display:block; margin-top:8px; }
-  .controls { display:flex; gap:12px; align-items:center; margin:20px 0; }
-  button { background:#21262d; color:#e6edf3; border:1px solid #30363d;
-           border-radius:8px; padding:8px 16px; cursor:pointer; font-size:1rem; }
-  input[type=range] { flex:1; }
-  footer { color:#8b949e; font-size:.85rem; margin-top:24px; line-height:1.5; }
-  a { color:#58a6ff; }
+  .card { background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,0) 110px), var(--panel);
+          border:1px solid var(--line); border-radius:16px; padding:16px 18px;
+          box-shadow:0 12px 30px rgba(0,0,0,.35);
+          transition:border-color .5s, box-shadow .5s, transform .5s; }
+  .card.live { border-color:rgba(88,166,255,.6);
+               box-shadow:0 12px 34px rgba(0,0,0,.4), 0 0 0 1px rgba(88,166,255,.25),
+                          0 0 26px rgba(47,125,246,.18); }
+  .card h2 { margin:0 0 9px; font-size:1.12rem; text-transform:capitalize;
+             letter-spacing:-.01em; display:flex; align-items:center; gap:9px; }
+  .card h2::before { content:""; width:9px; height:9px; border-radius:50%;
+                     background:#39434f; transition:background .5s, box-shadow .5s; }
+  .card.live h2::before { background:var(--cyan);
+                          box-shadow:0 0 10px rgba(88,166,255,.9); }
+  .badge { display:inline-block; padding:3px 12px; border-radius:999px;
+           font-size:.84rem; font-weight:600;
+           transition:background .45s, color .45s; }
+  .occupied { background:linear-gradient(180deg,#3a8bff,#1f6feb); color:#fff; }
+  .occupied.still { background:linear-gradient(180deg,#46c45c,#2ea043); }
+  .empty { background:#222b36; color:var(--muted); }
+  .meta { color:var(--muted); font-size:.9rem; min-height:1.4em;
+          font-variant-numeric:tabular-nums; }
+  .card canvas { width:100%; height:90px; display:block; margin-top:8px;
+                 border-radius:8px; background:rgba(255,255,255,.02); }
+  .controls { display:flex; gap:13px; align-items:center; margin:18px 0; }
+  button { background:linear-gradient(180deg,#26303d,#1d2631); color:var(--text);
+           border:1px solid var(--line); border-radius:10px;
+           padding:8px 16px; cursor:pointer; font-size:.95rem; font-weight:550;
+           box-shadow:0 2px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.06);
+           transition:transform .12s, border-color .2s, background .2s, box-shadow .2s; }
+  button:hover { border-color:rgba(88,166,255,.55); transform:translateY(-1px); }
+  button:active { transform:translateY(0) scale(.98);
+                  box-shadow:0 1px 4px rgba(0,0,0,.35); }
+  button:focus-visible { outline:2px solid rgba(88,166,255,.7); outline-offset:2px; }
+  #play { min-width:104px; }
+  input[type=range] { flex:1; appearance:none; -webkit-appearance:none;
+                      height:6px; border-radius:99px; cursor:pointer;
+                      background:linear-gradient(90deg, var(--blue) var(--fill,0%), #26303d var(--fill,0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none;
+    width:19px; height:19px; border-radius:50%; background:#e8eef5;
+    border:2px solid var(--blue); box-shadow:0 2px 9px rgba(0,0,0,.5);
+    transition:transform .15s; }
+  input[type=range]::-webkit-slider-thumb:hover { transform:scale(1.15); }
+  input[type=range]::-moz-range-thumb { width:17px; height:17px; border-radius:50%;
+    background:#e8eef5; border:2px solid var(--blue); }
+  #clock { font-variant-numeric:tabular-nums; color:var(--muted);
+           font-size:.92rem; min-width:52px; text-align:right; }
+  footer { color:var(--muted); font-size:.86rem; margin-top:26px; line-height:1.55; }
+  a { color:var(--cyan); }
+  @media (max-width:560px) {
+    body { padding:18px 13px 28px; }
+    h1 { font-size:1.55rem; }
+    .chips { margin-left:0; }
+    .plan-wrap { padding:10px; border-radius:13px; }
+    .legend { gap:5px 12px; font-size:.76rem; }
+    #play { min-width:92px; padding:8px 10px; }
+  }
 </style>
 </head>
 <body>
-<h1>roomsense</h1>
+<header>
+  <h1>roomsense<span class="dot">.</span></h1>
+  <div class="chips">
+    <span class="chip sim">Simulator replay</span>
+    <span class="chip" id="chip-scenario">Scenario <b>—</b></span>
+    <span class="chip" id="chip-occupied">Rooms occupied <b>0</b></span>
+  </div>
+</header>
 <p class="sub">WiFi CSI presence sensing — replay of a <strong>simulated</strong> scenario
 (no hardware, no cameras). A person enters the lounge, sits down, then leaves;
 the bedroom node only hears neighbour interference through the wall.</p>
 
 <div class="controls">
-  <button id="play">Pause</button>
+  <button id="play">&#10074;&#10074;&nbsp; Pause</button>
   <input type="range" id="scrub" min="0" max="1000" value="0">
   <span id="clock">t=0s</span>
 </div>
 
 <div class="plan-wrap">
   <canvas id="plan" width="920" height="520"></canvas>
+  <div class="legend" aria-label="Legend">
+    <span><i class="sw occ"></i>Occupied · moving</span>
+    <span><i class="sw still"></i>Still</span>
+    <span><i class="sw breath"></i>Breathing ring</span>
+    <span><i class="sw node"></i>ESP32 node</span>
+    <span><i class="sw unsensed"></i>Unsensed room</span>
+  </div>
   <div class="plan-tools">
     <button id="btn-upload">Use my floor plan</button>
     <button id="btn-build">Build my layout</button>
@@ -119,6 +213,19 @@ const roomNames = Object.keys(data.rooms);
 const duration = Math.max(...roomNames.map(r => data.rooms[r].t.at(-1)));
 const cards = {};
 
+// Logical plan coordinate system. The canvas backing store is scaled by
+// devicePixelRatio for retina crispness, but every coordinate in this file
+// (rooms, figures, editor pointer maths) stays in these logical units.
+const PLAN_W = 920, PLAN_H = 520;
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+function fitCanvas(canvas, w, h) {
+  canvas.width = Math.round(w * DPR);
+  canvas.height = Math.round(h * DPR);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  return ctx;
+}
+
 for (const room of roomNames) {
   const card = document.createElement('div');
   card.className = 'card';
@@ -127,12 +234,18 @@ for (const room of roomNames) {
     <p class="meta"></p>
     <canvas width="560" height="180"></canvas>`;
   document.getElementById('rooms').appendChild(card);
+  const canvas = card.querySelector('canvas');
+  fitCanvas(canvas, 560, 180);
   cards[room] = {
+    card,
     badge: card.querySelector('.badge'),
     meta: card.querySelector('.meta'),
-    canvas: card.querySelector('canvas'),
+    canvas,
+    lastBadge: '',
   };
 }
+document.getElementById('chip-scenario').innerHTML =
+  'Scenario <b>' + String(data.scenario || 'replay').replace(/_/g, ' ') + '</b>';
 
 function indexAt(series, t) {
   let lo = 0, hi = series.t.length - 1;
@@ -145,13 +258,20 @@ function indexAt(series, t) {
 
 function drawTrace(canvas, series, idx) {
   const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const W = 560, H = 180;
   ctx.clearRect(0, 0, W, H);
+  // faint grid
+  ctx.strokeStyle = 'rgba(147,161,177,0.10)'; ctx.lineWidth = 1;
+  for (let gy = 1; gy < 4; gy++) {
+    ctx.beginPath(); ctx.moveTo(0, H * gy / 4); ctx.lineTo(W, H * gy / 4); ctx.stroke();
+  }
   const start = Math.max(0, idx - 150);
-  const colours = ['#58a6ff', '#3fb950', '#d29922', '#bc8cff'];
+  const colours = ['#58a6ff', '#3fb950', '#e0a83c', '#bc8cff'];
   for (let c = 0; c < 4; c++) {
     ctx.strokeStyle = colours[c];
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.shadowColor = colours[c]; ctx.shadowBlur = 5;
     ctx.beginPath();
     for (let i = start; i <= idx; i++) {
       const x = (i - start) / 150 * W;
@@ -160,9 +280,10 @@ function drawTrace(canvas, series, idx) {
     }
     ctx.stroke();
   }
+  ctx.shadowBlur = 0;
 }
 
-/* pure:start — geometry helpers, unit-checked headlessly */
+/* pure:start — geometry/colour helpers, unit-checked headlessly */
 // Coordinates in a custom layout are normalised 0..1 over the plan image.
 function pointInPolygon(pt, poly) {
   let inside = false;
@@ -219,7 +340,28 @@ function fitRect(imgW, imgH, boxW, boxH) {
   const w = imgW * s, h = imgH * s;
   return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
 }
+// Pointer event -> logical plan coordinates. The canvas element is scaled
+// by CSS (and its backing store by DPR), but logical units never change,
+// so this mapping depends only on the element's on-screen rect.
+function pointerToLogical(clientX, clientY, rect, logicalW, logicalH) {
+  return [(clientX - rect.left) / rect.width * logicalW,
+          (clientY - rect.top) / rect.height * logicalH];
+}
+const lerp = (a, b, k) => a + (b - a) * k;
+// Blend two [r,g,b] colours; k=0 -> a, k=1 -> b. Returns a CSS rgb() string.
+function lerpColour(a, b, k, alpha) {
+  const r = Math.round(lerp(a[0], b[0], k));
+  const g = Math.round(lerp(a[1], b[1], k));
+  const bl = Math.round(lerp(a[2], b[2], k));
+  return alpha === undefined ? `rgb(${r},${g},${bl})`
+                             : `rgba(${r},${g},${bl},${alpha})`;
+}
+// Frame-rate independent easing of a value toward a target.
+function easeToward(value, target, rate, dt) {
+  return value + (target - value) * (1 - Math.exp(-rate * dt));
+}
 /* pure:end */
+
 
 /* ---------- generic demo floor plan ---------- */
 // Room rectangles in plan coordinates (920x520). Sensed rooms map to demo
@@ -235,12 +377,18 @@ const UNSENSED = [
   { x: 560, y: 300, w: 340, h: 200, label: 'Kitchen · no node' },
 ];
 
-// Per-room figure state: eased position, facing, fade, trail.
+// Occupancy "warmth" 0..1 per room, eased so fills crossfade instead of
+// flipping the instant presence changes.
+const warmth = {};
+for (const room of roomNames) warmth[room] = 0;
+const customWarmth = {};
+
+// Per-room figure state: eased position, facing, fade, trail, gait.
 const figures = {};
 for (const room of roomNames) {
   const p = PLAN[room];
   figures[room] = { x: p.door[0], y: p.door[1], angle: Math.PI, alpha: 0,
-                    trail: [], wasOccupied: false };
+                    trail: [], wasOccupied: false, speed: 0, sit: 0, step: 0 };
 }
 
 function wanderTarget(room, t) {
@@ -252,142 +400,497 @@ function wanderTarget(room, t) {
   return [x, y];
 }
 
+// Shared figure motion update: ease toward target, track gait for the
+// walking bob, fade in/out, maintain the trail.
+function stepFigure(f, target, s, dt) {
+  const rate = s.activity === 'still' ? 1.6 : 2.6;  // easing rate /s
+  const k = 1 - Math.exp(-rate * dt);
+  const dx = target[0] - f.x, dy = target[1] - f.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 2) f.angle = Math.atan2(dy, dx);
+  const vx = dx * k, vy = dy * k;
+  f.x += vx; f.y += vy;
+  const instSpeed = dt > 0 ? Math.hypot(vx, vy) / dt : 0;  // logical px/s
+  f.speed = easeToward(f.speed || 0, Math.min(instSpeed, 220), 6, dt);
+  f.step = (f.step || 0) + f.speed * dt * 0.055;  // gait phase from distance
+  f.sit = easeToward(f.sit || 0,
+                     s.occupied && s.activity === 'still' && dist < 26 ? 1 : 0,
+                     3.2, dt);
+  f.alpha = easeToward(f.alpha, s.occupied ? 1 : 0, 3, dt);
+  if (s.occupied && s.activity === 'moving') {
+    f.trail.push([f.x, f.y]);
+    if (f.trail.length > 90) f.trail.shift();
+  } else if (f.trail.length) f.trail.shift();
+  f.wasOccupied = s.occupied;
+}
+
 function drawPerson(ctx, f, activity, breathing, t) {
   if (f.alpha <= 0.01) return;
+  const moving = activity === 'moving';
+  const gait = Math.min(1, (f.speed || 0) / 90);       // 0 still .. 1 walking
+  const bob = Math.abs(Math.sin(f.step || 0)) * 2.6 * gait;
+  const sway = Math.sin(f.step || 0) * 0.10 * gait;    // shoulder rock, radians
+  const sit = f.sit || 0;
+  const squashY = 1 - 0.16 * sit;                      // settle onto the seat
+  const spreadX = 1 + 0.10 * sit;
   ctx.save();
   ctx.globalAlpha = f.alpha;
-  // trail
+
+  // trail: fading gradient, newest brightest
   if (f.trail.length > 1) {
-    ctx.strokeStyle = 'rgba(88,166,255,0.35)';
-    ctx.lineWidth = 3; ctx.lineCap = 'round';
-    ctx.beginPath();
-    f.trail.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
-    ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let i = 1; i < f.trail.length; i++) {
+      const a = i / f.trail.length;
+      ctx.strokeStyle = `rgba(88,166,255,${(0.05 + 0.4 * a * a).toFixed(3)})`;
+      ctx.lineWidth = 1 + 3.4 * a;
+      ctx.beginPath();
+      ctx.moveTo(f.trail[i - 1][0], f.trail[i - 1][1]);
+      ctx.lineTo(f.trail[i][0], f.trail[i][1]);
+      ctx.stroke();
+    }
   }
-  // breathing ring while still
+
+  // soft glow pool under the figure
+  const glow = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, 40);
+  const glowRgb = activity === 'still' ? '63,185,80' : '88,166,255';
+  glow.addColorStop(0, `rgba(${glowRgb},0.30)`);
+  glow.addColorStop(1, `rgba(${glowRgb},0)`);
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(f.x, f.y, 40, 0, Math.PI * 2); ctx.fill();
+
+  // breathing ring while still: eased pulse at the measured rate
   if (activity === 'still' && breathing) {
     const phase = (t * breathing / 60) % 1;
-    ctx.strokeStyle = `rgba(63,185,80,${0.55 * (1 - phase)})`;
+    const eased = 1 - Math.pow(1 - phase, 3);
+    ctx.strokeStyle = `rgba(63,185,80,${(0.6 * (1 - eased)).toFixed(3)})`;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(f.x, f.y, 24 + phase * 26, 0, Math.PI * 2);
+    ctx.arc(f.x, f.y, 23 + eased * 30, 0, Math.PI * 2);
     ctx.stroke();
+    // gentle chest rise in time with the breath
+    const chest = 1 + 0.045 * Math.sin(t * breathing / 60 * Math.PI * 2);
+    ctx.strokeStyle = 'rgba(63,185,80,0.35)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(f.x, f.y, 20 * chest, 0, Math.PI * 2); ctx.stroke();
   }
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(f.x + 3, f.y + 5, 17, 12, 0, 0, Math.PI * 2); ctx.fill();
-  // shoulders (top-down body)
-  ctx.fillStyle = activity === 'still' ? '#2ea043' : '#1f6feb';
-  ctx.beginPath(); ctx.arc(f.x, f.y, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2; ctx.stroke();
-  // head, offset toward facing direction
-  const hx = f.x + Math.cos(f.angle) * 4, hy = f.y + Math.sin(f.angle) * 4;
-  ctx.fillStyle = '#f0c8a0';
-  ctx.beginPath(); ctx.arc(hx, hy, 8.5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+
+  // contact shadow (tightens as the figure settles)
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath();
+  ctx.ellipse(f.x + 3, f.y + 6, 17 * spreadX, 11 * squashY, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // body: top-down shoulders, rocked by gait, squashed when seated
+  ctx.save();
+  ctx.translate(f.x, f.y - bob);
+  ctx.rotate(f.angle + Math.PI / 2 + sway);
+  ctx.scale(spreadX, squashY);
+  const bodyGrad = ctx.createRadialGradient(-5, -6, 3, 0, 0, 19);
+  if (activity === 'still') {
+    bodyGrad.addColorStop(0, '#57d977'); bodyGrad.addColorStop(1, '#238636');
+  } else {
+    bodyGrad.addColorStop(0, '#6cb3ff'); bodyGrad.addColorStop(1, '#1a5fd0');
+  }
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath(); ctx.ellipse(0, 0, 17.5, 14.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+  // arms hinted at the sides, swinging opposite while walking
+  ctx.fillStyle = activity === 'still' ? '#2ea043' : '#2f7df6';
+  const swing = Math.sin(f.step || 0) * 4.5 * gait;
+  ctx.beginPath(); ctx.ellipse(-17, swing, 5, 8, 0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(17, -swing, 5, 8, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // head, offset toward facing, bobbing with gait
+  const hx = f.x + Math.cos(f.angle) * 4.5;
+  const hy = f.y + Math.sin(f.angle) * 4.5 - bob * 1.15;
+  const headGrad = ctx.createRadialGradient(hx - 3, hy - 3, 1.5, hx, hy, 10);
+  headGrad.addColorStop(0, '#f7dcbc'); headGrad.addColorStop(1, '#dfae7e');
+  ctx.fillStyle = headGrad;
+  ctx.beginPath(); ctx.arc(hx, hy, 8.6, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.30)'; ctx.lineWidth = 1; ctx.stroke();
+  // hair cap on the back of the head
+  ctx.fillStyle = 'rgba(74,52,36,0.85)';
+  ctx.beginPath();
+  ctx.arc(hx - Math.cos(f.angle) * 2.2, hy - Math.sin(f.angle) * 2.2, 6.4,
+          f.angle + Math.PI * 0.55, f.angle + Math.PI * 1.45);
+  ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 
 function drawNode(ctx, x, y, motion, t) {
   ctx.save();
-  // signal arcs, brighter with motion energy
   const energy = Math.min(1, motion * 6);
-  for (let i = 1; i <= 3; i++) {
-    const r = i * 13 + ((t * 22) % 13);
-    ctx.strokeStyle = `rgba(210,153,34,${0.10 + 0.30 * energy})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, r, -0.4, Math.PI * 0.9); ctx.stroke();
+  // expanding WiFi arcs with gradient fade, brighter with motion energy
+  for (let i = 0; i < 3; i++) {
+    const phase = ((t * 0.55 + i / 3) % 1);
+    const r = 12 + phase * 34;
+    ctx.strokeStyle = `rgba(224,168,60,${((0.08 + 0.38 * energy) * (1 - phase)).toFixed(3)})`;
+    ctx.lineWidth = 2.2 - phase;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(x, y, r, -0.5, Math.PI * 0.95); ctx.stroke();
   }
-  ctx.fillStyle = '#d29922';
-  ctx.fillRect(x - 6, y - 6, 12, 12);
-  ctx.fillStyle = '#8b949e';
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText('ESP32', x + 10, y + 4);
+  // board with soft shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.roundRect(x - 6, y - 4, 14, 14, 3.5); ctx.fill();
+  const board = ctx.createLinearGradient(x - 7, y - 7, x + 7, y + 7);
+  board.addColorStop(0, '#f0bc55'); board.addColorStop(1, '#c78d24');
+  ctx.fillStyle = board;
+  ctx.beginPath(); ctx.roundRect(x - 7, y - 7, 14, 14, 3.5); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  // blinking LED
+  const led = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 4.2), 3);
+  ctx.fillStyle = `rgba(63,255,140,${led.toFixed(3)})`;
+  ctx.shadowColor = 'rgba(63,255,140,0.9)'; ctx.shadowBlur = 7 * led;
+  ctx.beginPath(); ctx.arc(x + 3.4, y - 3.4, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  // label chip
+  ctx.font = '600 10.5px system-ui, sans-serif';
+  const tw = ctx.measureText('ESP32').width;
+  ctx.fillStyle = 'rgba(13,18,24,0.78)';
+  ctx.beginPath(); ctx.roundRect(x + 11, y - 9, tw + 12, 17, 8.5); ctx.fill();
+  ctx.strokeStyle = 'rgba(224,168,60,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#e8cf9a';
+  ctx.fillText('ESP32', x + 17, y + 3.5);
   ctx.restore();
 }
 
-function drawFurniture(ctx) {
+/* ----- demo-plan scenery ----- */
+function floorTexture(ctx, r, kind) {
   ctx.save();
-  ctx.fillStyle = '#21262d'; ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1.5;
-  // lounge: TV bench (top), sofa (bottom), rug
-  ctx.fillRect(120, 34, 250, 18); ctx.strokeRect(120, 34, 250, 18);
-  ctx.fillStyle = '#8b949e'; ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText('TV', 238, 47);
-  ctx.fillStyle = 'rgba(88,166,255,0.05)';
-  ctx.fillRect(110, 150, 270, 200);
-  ctx.fillStyle = '#26313d';
-  ctx.beginPath(); ctx.roundRect(140, 408, 210, 58, 10); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#8b949e'; ctx.fillText('sofa', 232, 442);
-  // bedroom: bed + wardrobe
-  ctx.fillStyle = '#26313d';
-  ctx.beginPath(); ctx.roundRect(640, 60, 180, 190, 8); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#30363d'; ctx.fillRect(652, 72, 70, 36); ctx.fillRect(738, 72, 70, 36);
-  ctx.fillStyle = '#8b949e'; ctx.fillText('bed', 718, 180);
-  ctx.fillStyle = '#21262d'; ctx.fillRect(846, 120, 40, 160); ctx.strokeRect(846, 120, 40, 160);
+  ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+  if (kind === 'boards') {           // timber boards, lounge + bedroom
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)'; ctx.lineWidth = 1;
+    for (let x = r.x + 34; x < r.x + r.w; x += 34) {
+      ctx.beginPath(); ctx.moveTo(x, r.y); ctx.lineTo(x, r.y + r.h); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    for (let x = r.x + 17; x < r.x + r.w; x += 68) {
+      const off = ((x * 37) % 140);
+      ctx.beginPath(); ctx.moveTo(x, r.y + off); ctx.lineTo(x, r.y + off + 70); ctx.stroke();
+    }
+  } else if (kind === 'tiles') {     // kitchen tiles
+    ctx.strokeStyle = 'rgba(255,255,255,0.045)'; ctx.lineWidth = 1;
+    for (let x = r.x + 30; x < r.x + r.w; x += 30) {
+      ctx.beginPath(); ctx.moveTo(x, r.y); ctx.lineTo(x, r.y + r.h); ctx.stroke();
+    }
+    for (let y = r.y + 30; y < r.y + r.h; y += 30) {
+      ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
+    }
+  } else {                           // hall runner
+    ctx.fillStyle = 'rgba(150,90,90,0.13)';
+    ctx.fillRect(r.x + 14, r.y + 26, r.w - 28, r.h - 52);
+    ctx.strokeStyle = 'rgba(200,140,120,0.20)';
+    ctx.strokeRect(r.x + 20, r.y + 32, r.w - 40, r.h - 64);
+  }
+  ctx.restore();
+}
+
+function softRect(ctx, x, y, w, h, rad, fill, stroke) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath(); ctx.roundRect(x + 3, y + 5, w, h, rad); ctx.fill();
+  ctx.fillStyle = fill;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, rad); ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.4; ctx.stroke(); }
+  ctx.restore();
+}
+
+function plant(ctx, x, y, s) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(x + 2, y + 4, 11 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7a4a35';
+  ctx.beginPath(); ctx.arc(x, y, 8 * s, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2 + 0.4;
+    ctx.fillStyle = i % 2 ? '#2e7d46' : '#3a9a58';
+    ctx.beginPath();
+    ctx.ellipse(x + Math.cos(a) * 8 * s, y + Math.sin(a) * 8 * s,
+                7.5 * s, 3.6 * s, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#46b96a';
+  ctx.beginPath(); ctx.arc(x, y, 4.5 * s, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawFurniture(ctx, loungeWarm, t) {
+  ctx.save();
+  ctx.font = '11px system-ui, sans-serif';
+
+  /* lounge */
+  // rug with border pattern
+  softRect(ctx, 108, 148, 274, 204, 10, '#1d2a3a', 'rgba(88,166,255,0.16)');
+  ctx.strokeStyle = 'rgba(120,170,230,0.20)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(122, 162, 246, 176, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,170,230,0.10)';
+  ctx.beginPath(); ctx.roundRect(138, 178, 214, 144, 6); ctx.stroke();
+  // coffee table + book
+  softRect(ctx, 196, 222, 98, 52, 8, '#33414f', '#42536a');
+  ctx.fillStyle = '#8a5a44'; ctx.fillRect(228, 238, 26, 18);
+  ctx.fillStyle = '#c9b18c'; ctx.fillRect(231, 241, 20, 12);
+  // TV bench + screen (glows when the lounge is occupied)
+  softRect(ctx, 118, 36, 254, 20, 5, '#232d38', '#33414f');
+  const flicker = 0.85 + 0.15 * Math.sin(t * 7.3) * Math.sin(t * 3.1);
+  const tvGrad = ctx.createLinearGradient(150, 0, 340, 0);
+  tvGrad.addColorStop(0, `rgba(90,170,255,${(0.25 + 0.65 * loungeWarm * flicker).toFixed(3)})`);
+  tvGrad.addColorStop(0.5, `rgba(170,220,255,${(0.2 + 0.75 * loungeWarm * flicker).toFixed(3)})`);
+  tvGrad.addColorStop(1, `rgba(90,150,255,${(0.25 + 0.6 * loungeWarm * flicker).toFixed(3)})`);
+  ctx.fillStyle = tvGrad;
+  ctx.shadowColor = 'rgba(110,190,255,0.8)';
+  ctx.shadowBlur = 26 * loungeWarm;
+  ctx.beginPath(); ctx.roundRect(150, 39, 190, 14, 3); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(147,161,177,0.9)'; ctx.fillText('TV', 352, 50);
+  // sofa: base, back, arms, three cushions, throw pillows
+  softRect(ctx, 138, 404, 214, 62, 12, '#2b3a4a', '#3d5069');
+  ctx.fillStyle = '#33465c';
+  ctx.beginPath(); ctx.roundRect(138, 404, 214, 17, 8); ctx.fill();       // back
+  ctx.beginPath(); ctx.roundRect(138, 404, 20, 62, 9); ctx.fill();        // arms
+  ctx.beginPath(); ctx.roundRect(332, 404, 20, 62, 9); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const cx = 162 + i * 57;
+    const cg = ctx.createLinearGradient(cx, 424, cx, 462);
+    cg.addColorStop(0, '#3c526c'); cg.addColorStop(1, '#2e4157');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.roundRect(cx, 424, 53, 38, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.fillStyle = '#b07a4f';
+  ctx.beginPath(); ctx.roundRect(168, 428, 24, 24, 6); ctx.fill();
+  ctx.fillStyle = '#7d9b76';
+  ctx.beginPath(); ctx.roundRect(298, 428, 24, 24, 6); ctx.fill();
+  // armchair + side table + floor lamp
+  softRect(ctx, 382, 330, 62, 58, 11, '#2b3a4a', '#3d5069');
+  ctx.fillStyle = '#33465c';
+  ctx.beginPath(); ctx.roundRect(382, 330, 62, 15, 7); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(382, 330, 15, 58, 7); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(429, 330, 15, 58, 7); ctx.fill();
+  softRect(ctx, 392, 272, 42, 42, 20, '#33414f', '#42536a');
+  const lampGlow = ctx.createRadialGradient(66, 448, 2, 66, 448, 56);
+  lampGlow.addColorStop(0, `rgba(255,205,120,${(0.10 + 0.30 * loungeWarm).toFixed(3)})`);
+  lampGlow.addColorStop(1, 'rgba(255,205,120,0)');
+  ctx.fillStyle = lampGlow;
+  ctx.beginPath(); ctx.arc(66, 448, 56, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e8cf9a';
+  ctx.beginPath(); ctx.arc(66, 448, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a6d3b'; ctx.stroke();
+  plant(ctx, 438, 64, 1.05);
+  plant(ctx, 52, 120, 0.85);
+
+  /* bedroom */
+  // bed: frame, mattress, blanket with fold, two pillows
+  softRect(ctx, 638, 58, 184, 194, 10, '#3a2f28', '#4d3f35');
+  ctx.fillStyle = '#c8ccd2';
+  ctx.beginPath(); ctx.roundRect(646, 66, 168, 178, 7); ctx.fill();
+  const blanket = ctx.createLinearGradient(646, 120, 646, 244);
+  blanket.addColorStop(0, '#4a6b8a'); blanket.addColorStop(1, '#38536e');
+  ctx.fillStyle = blanket;
+  ctx.beginPath(); ctx.roundRect(646, 122, 168, 122, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(646, 122, 168, 13);                                       // fold
+  ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath(); ctx.moveTo(646, 122 + i * 30); ctx.lineTo(814, 122 + i * 30); ctx.stroke();
+  }
+  for (const px of [654, 738]) {
+    const pg = ctx.createLinearGradient(px, 74, px, 112);
+    pg.addColorStop(0, '#f2f4f7'); pg.addColorStop(1, '#d4d9e0');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.roundRect(px, 74, 68, 38, 9); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.stroke();
+  }
+  // bedside tables + lamp
+  softRect(ctx, 598, 62, 34, 40, 6, '#33414f', '#42536a');
+  ctx.fillStyle = '#e8cf9a';
+  ctx.beginPath(); ctx.arc(615, 82, 7, 0, Math.PI * 2); ctx.fill();
+  // wardrobe with door split + handles
+  softRect(ctx, 844, 118, 42, 164, 5, '#2a333f', '#3a4656');
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.beginPath(); ctx.moveTo(865, 122); ctx.lineTo(865, 278); ctx.stroke();
+  ctx.fillStyle = '#93a1b1';
+  ctx.fillRect(858, 192, 3, 16); ctx.fillRect(869, 192, 3, 16);
+  // dresser + plant
+  softRect(ctx, 586, 238, 96, 34, 6, '#33414f', '#42536a');
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+  ctx.beginPath(); ctx.moveTo(634, 242); ctx.lineTo(634, 268); ctx.stroke();
+  plant(ctx, 866, 262, 0.8);
+
+  /* kitchen (unsensed): bench run, sink, stove, fridge, island */
+  softRect(ctx, 576, 316, 308, 44, 6, '#2a333f', '#3a4656');
+  ctx.fillStyle = '#9fb2c4';                                            // sink
+  ctx.beginPath(); ctx.roundRect(640, 324, 62, 28, 5); ctx.fill();
+  ctx.fillStyle = '#6d8095';
+  ctx.beginPath(); ctx.roundRect(646, 328, 50, 20, 4); ctx.fill();
+  ctx.strokeStyle = '#c7d3df'; ctx.lineWidth = 2.4;                     // tap
+  ctx.beginPath(); ctx.arc(671, 322, 7, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#1c232d';                                            // stove
+  ctx.beginPath(); ctx.roundRect(740, 322, 66, 32, 5); ctx.fill();
+  for (const [bx, by, br] of [[756, 332, 7], [788, 332, 9], [756, 346, 5], [788, 346, 6]]) {
+    ctx.strokeStyle = '#4a5768'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
+  }
+  softRect(ctx, 836, 312, 48, 52, 6, '#39434f', '#4a5768');             // fridge
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.beginPath(); ctx.moveTo(840, 330); ctx.lineTo(880, 330); ctx.stroke();
+  softRect(ctx, 648, 404, 168, 46, 8, '#2e3947', '#3f4f63');            // island
+  ctx.fillStyle = '#42536a';
+  for (const sx of [676, 732, 788]) {
+    ctx.beginPath(); ctx.arc(sx, 470, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
+  }
+  plant(ctx, 596, 470, 0.9);
+  ctx.restore();
+}
+
+function drawWallsAndOpenings(ctx) {
+  ctx.save();
+  // exterior + interior walls with soft outer shadow, rounded joins
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const wall = (x, y, w, h) => {
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 7;
+    ctx.strokeRect(x + 2, y + 3, w, h);
+    ctx.strokeStyle = '#4b5a6d'; ctx.lineWidth = 5;
+    ctx.strokeRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1.4;
+    ctx.strokeRect(x - 1.5, y - 1.5, w + 3, h + 3);
+  };
+  wall(20, 20, 450, 480);        // lounge
+  wall(560, 20, 340, 280);       // bedroom
+  wall(560, 300, 340, 200);      // kitchen
+  wall(470, 20, 90, 480);        // hall
+
+  // windows on exterior walls: pale glass + mullions
+  const window_ = (x, y, len, horiz) => {
+    ctx.save();
+    ctx.translate(x, y);
+    if (!horiz) ctx.rotate(Math.PI / 2);
+    const g = ctx.createLinearGradient(0, -4, 0, 4);
+    g.addColorStop(0, 'rgba(170,215,255,0.85)');
+    g.addColorStop(1, 'rgba(110,170,230,0.55)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-len / 2, -3.5, len, 7);
+    ctx.strokeStyle = '#d7e6f5'; ctx.lineWidth = 1.2;
+    ctx.strokeRect(-len / 2, -3.5, len, 7);
+    ctx.beginPath();
+    ctx.moveTo(-len / 6, -3.5); ctx.lineTo(-len / 6, 3.5);
+    ctx.moveTo(len / 6, -3.5); ctx.lineTo(len / 6, 3.5);
+    ctx.stroke();
+    ctx.restore();
+  };
+  window_(160, 20, 130, true);   // lounge top
+  window_(245, 500, 170, true);  // lounge bottom
+  window_(20, 330, 120, false);  // lounge left
+  window_(730, 20, 140, true);   // bedroom top
+  window_(900, 170, 110, false); // bedroom right
+  window_(730, 500, 130, true);  // kitchen bottom
+
+  // door gaps + swing arcs (lounge door on hall wall, bedroom door)
+  const door = (x, y, swingTo) => {
+    ctx.fillStyle = '#121922';
+    ctx.fillRect(x - 5, y - 27, 10, 54);
+    ctx.strokeStyle = 'rgba(200,215,235,0.5)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x + swingTo, y - 26 + 18); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,215,235,0.22)';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.arc(x, y - 26, 52, swingTo > 0 ? 0.35 : Math.PI - 0.35,
+            swingTo > 0 ? Math.PI / 2 : Math.PI / 2, swingTo < 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  door(470, 250, -44);
+  door(560, 160, 44);
+  ctx.restore();
+}
+
+function roomLabel(ctx, x, y, label, status, warm) {
+  ctx.save();
+  ctx.font = '600 15px system-ui, sans-serif';
+  const wl = ctx.measureText(label).width;
+  ctx.font = '13px system-ui, sans-serif';
+  const ws = ctx.measureText(status).width;
+  ctx.fillStyle = 'rgba(11,15,20,0.55)';
+  ctx.beginPath(); ctx.roundRect(x - 8, y - 19, wl + ws + 40, 27, 8); ctx.fill();
+  ctx.fillStyle = '#e8eef5'; ctx.font = '600 15px system-ui, sans-serif';
+  ctx.fillText(label, x, y);
+  ctx.beginPath();
+  ctx.fillStyle = lerpColour([110, 122, 138], [88, 166, 255], warm);
+  ctx.arc(x + wl + 13, y - 5, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.fillStyle = lerpColour([147, 161, 177], [140, 195, 255], warm);
+  ctx.fillText(status, x + wl + 24, y);
   ctx.restore();
 }
 
 function drawDemoPlan(state, t, dt) {
   const canvas = document.getElementById('plan');
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, PLAN_W, PLAN_H);
+  // page-of-plan backdrop
+  const bg = ctx.createRadialGradient(460, 240, 80, 460, 260, 640);
+  bg.addColorStop(0, '#151d27'); bg.addColorStop(1, '#0e1319');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, PLAN_W, PLAN_H);
 
+  for (const room of roomNames)
+    warmth[room] = easeToward(warmth[room], state[room].occupied ? 1 : 0, 2.4, dt);
+
+  // unsensed rooms
   for (const r of UNSENSED) {
-    ctx.fillStyle = '#11161d';
+    ctx.fillStyle = r.label.startsWith('Kitchen') ? '#141a21' : '#121922';
     ctx.fillRect(r.x, r.y, r.w, r.h);
-    ctx.strokeStyle = '#30363d'; ctx.lineWidth = 2;
-    ctx.strokeRect(r.x, r.y, r.w, r.h);
-    ctx.fillStyle = '#6e7681'; ctx.font = '13px system-ui, sans-serif';
-    ctx.fillText(r.label, r.x + 12, r.y + 24);
+    floorTexture(ctx, r, r.label.startsWith('Kitchen') ? 'tiles' : 'runner');
+    ctx.fillStyle = '#77879a'; ctx.font = '13px system-ui, sans-serif';
+    if (r.label === 'Hall') {
+      ctx.save();
+      ctx.translate(r.x + 24, r.y + r.h / 2); ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center'; ctx.fillText('Hall', 0, 0);
+      ctx.restore();
+    } else {
+      ctx.fillText(r.label, r.x + 14, r.y + r.h - 14);
+    }
   }
+  // sensed rooms: gradient fill warming with occupancy
   for (const room of roomNames) {
-    const p = PLAN[room], s = state[room];
-    ctx.fillStyle = s.occupied ? 'rgba(31,111,235,0.10)' : '#161b22';
+    const p = PLAN[room], w = warmth[room];
+    const g = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
+    g.addColorStop(0, lerpColour([20, 27, 36], [33, 62, 105], w));
+    g.addColorStop(1, lerpColour([16, 21, 28], [24, 44, 78], w));
+    ctx.fillStyle = g;
     ctx.fillRect(p.x, p.y, p.w, p.h);
-    ctx.strokeStyle = s.occupied ? '#1f6feb' : '#30363d';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(p.x, p.y, p.w, p.h);
-    // door gap
-    ctx.fillStyle = '#161b22';
-    ctx.fillRect(p.door[0] - 4, p.door[1] - 26, 8, 52);
-    ctx.fillStyle = '#e6edf3'; ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText(p.label, p.x + 14, p.y + p.h - 14);
-    ctx.font = '13px system-ui, sans-serif';
-    ctx.fillStyle = s.occupied ? '#58a6ff' : '#6e7681';
-    const status = s.occupied
-      ? (s.activity === 'still' && s.breathing
-          ? `still · breathing ~${s.breathing} bpm` : s.activity)
-      : 'empty';
-    ctx.fillText(status, p.x + 14 + ctx.measureText(p.label).width + 24, p.y + p.h - 14);
+    floorTexture(ctx, p, 'boards');
+    if (w > 0.02) {  // warm pool of light at room centre
+      const pool = ctx.createRadialGradient(
+        p.x + p.w / 2, p.y + p.h / 2, 30, p.x + p.w / 2, p.y + p.h / 2,
+        Math.max(p.w, p.h) * 0.62);
+      pool.addColorStop(0, `rgba(120,180,255,${(0.13 * w).toFixed(3)})`);
+      pool.addColorStop(1, 'rgba(120,180,255,0)');
+      ctx.fillStyle = pool;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+    }
   }
 
-  drawFurniture(ctx);
+  drawFurniture(ctx, warmth.lounge || 0, t);
+  drawWallsAndOpenings(ctx);
 
   for (const room of roomNames) {
     const p = PLAN[room], s = state[room], f = figures[room];
-    // figure motion: enter from door, wander while moving, settle when
-    // still, head back to the door and fade on leaving
     let target;
     if (s.occupied && !f.wasOccupied) { f.x = p.door[0]; f.y = p.door[1]; f.trail = []; }
     if (s.occupied) target = s.activity === 'still' ? p.seat : wanderTarget(room, t);
     else target = p.door;
-    const speed = s.activity === 'still' ? 1.6 : 2.6;  // easing rate /s
-    const k = 1 - Math.exp(-speed * dt);
-    const dx = target[0] - f.x, dy = target[1] - f.y;
-    if (Math.hypot(dx, dy) > 2) f.angle = Math.atan2(dy, dx);
-    f.x += dx * k; f.y += dy * k;
-    f.alpha += ((s.occupied ? 1 : 0) - f.alpha) * (1 - Math.exp(-3 * dt));
-    if (s.occupied && s.activity === 'moving') {
-      f.trail.push([f.x, f.y]);
-      if (f.trail.length > 90) f.trail.shift();
-    } else if (f.trail.length) f.trail.shift();
-    f.wasOccupied = s.occupied;
-
+    stepFigure(f, target, s, dt);
     drawNode(ctx, p.node[0], p.node[1], s.motion, t);
     drawPerson(ctx, f, s.activity, s.breathing, t);
+    const status = s.occupied
+      ? (s.activity === 'still' && s.breathing
+          ? `still · breathing ~${s.breathing} bpm` : s.activity)
+      : 'empty';
+    roomLabel(ctx, p.x + 16, p.y + p.h - 16, p.label, status, warmth[room]);
   }
 }
-
 /* ---------- custom floor plan (bring your own image) ---------- */
 // layout = { image: dataURL, rooms: [{ name, series|null,
 //   polygon: [[x,y]...] normalised, node: [x,y]|null, seat: [x,y]|null }] }
@@ -405,14 +908,15 @@ const customFigures = {};   // room index -> figure state (canvas coords)
 
 const $ = id => document.getElementById(id);
 const planCanvas = $('plan');
+fitCanvas(planCanvas, PLAN_W, PLAN_H);
 
 function setStatus(msg) { $('plan-status').textContent = msg || ''; }
 
 function imageRect() {
   if (!planImage || (layout && layout.blank))
-    return { x: 0, y: 0, w: planCanvas.width, h: planCanvas.height };
+    return { x: 0, y: 0, w: PLAN_W, h: PLAN_H };
   return fitRect(planImage.naturalWidth, planImage.naturalHeight,
-                 planCanvas.width, planCanvas.height);
+                 PLAN_W, PLAN_H);
 }
 const toCanvas = ([nx, ny], r) => [r.x + nx * r.w, r.y + ny * r.h];
 const toNorm = ([cx, cy], r) => [(cx - r.x) / r.w, (cy - r.y) / r.h];
@@ -689,9 +1193,9 @@ $('btn-clear-rooms').onclick = () => {
 planCanvas.addEventListener('pointerdown', e => {
   if (!editing || !layout) return;
   e.preventDefault();
-  const rect = planCanvas.getBoundingClientRect();
-  const cx = (e.clientX - rect.left) / rect.width * planCanvas.width;
-  const cy = (e.clientY - rect.top) / rect.height * planCanvas.height;
+  const [cx, cy] = pointerToLogical(e.clientX, e.clientY,
+                                    planCanvas.getBoundingClientRect(),
+                                    PLAN_W, PLAN_H);
   const r = imageRect();
   const pt = toNorm([cx, cy], r);
   if (pt[0] < 0 || pt[0] > 1 || pt[1] < 0 || pt[1] > 1) return;
@@ -747,9 +1251,9 @@ planCanvas.addEventListener('dblclick', e => {
 });
 
 function pointerNorm(e) {
-  const rect = planCanvas.getBoundingClientRect();
-  const cx = (e.clientX - rect.left) / rect.width * planCanvas.width;
-  const cy = (e.clientY - rect.top) / rect.height * planCanvas.height;
+  const [cx, cy] = pointerToLogical(e.clientX, e.clientY,
+                                    planCanvas.getBoundingClientRect(),
+                                    PLAN_W, PLAN_H);
   return toNorm([cx, cy], imageRect());
 }
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -784,7 +1288,12 @@ for (const ev of ['pointerup', 'pointercancel']) {
 
 function drawCustomPlan(state, t, dt) {
   const ctx = planCanvas.getContext('2d');
-  ctx.clearRect(0, 0, planCanvas.width, planCanvas.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, PLAN_W, PLAN_H);
+  const bg = ctx.createRadialGradient(460, 240, 80, 460, 260, 640);
+  bg.addColorStop(0, '#151d27'); bg.addColorStop(1, '#0e1319');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, PLAN_W, PLAN_H);
   const r = imageRect();
   if (planImage && !layout.blank) {
     ctx.save();
@@ -793,13 +1302,13 @@ function drawCustomPlan(state, t, dt) {
     ctx.restore();
   } else if (layout.blank) {
     ctx.fillStyle = '#11161d';
-    ctx.fillRect(0, 0, planCanvas.width, planCanvas.height);
+    ctx.fillRect(0, 0, PLAN_W, PLAN_H);
     ctx.strokeStyle = 'rgba(48,54,61,0.55)'; ctx.lineWidth = 1;
-    for (let x = 0; x <= planCanvas.width; x += 46) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, planCanvas.height); ctx.stroke();
+    for (let x = 0; x <= PLAN_W; x += 46) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, PLAN_H); ctx.stroke();
     }
-    for (let y = 0; y <= planCanvas.height; y += 46) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(planCanvas.width, y); ctx.stroke();
+    for (let y = 0; y <= PLAN_H; y += 46) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(PLAN_W, y); ctx.stroke();
     }
   }
 
@@ -811,13 +1320,31 @@ function drawCustomPlan(state, t, dt) {
     ctx.beginPath();
     poly.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
     ctx.closePath();
-    ctx.fillStyle = s.occupied ? 'rgba(31,111,235,0.28)'
-                    : layout.blank ? 'rgba(88,166,255,0.07)' : 'rgba(13,17,23,0.08)';
+    customWarmth[idx] = easeToward(customWarmth[idx] || 0,
+                                   s.occupied ? 1 : 0, 2.4, dt);
+    const w = customWarmth[idx];
+    const bb2 = polygonBBox(room.polygon);
+    const [gx0, gy0] = toCanvas([bb2.x0, bb2.y0], r);
+    const [gx1, gy1] = toCanvas([bb2.x1, bb2.y1], r);
+    const grad = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    if (layout.blank) {
+      grad.addColorStop(0, lerpColour([24, 32, 42], [36, 66, 110], w, 0.92));
+      grad.addColorStop(1, lerpColour([19, 26, 35], [26, 47, 82], w, 0.92));
+    } else {
+      grad.addColorStop(0, `rgba(47,125,246,${(0.05 + 0.26 * w).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(47,125,246,${(0.03 + 0.18 * w).toFixed(3)})`);
+    }
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = grad;
     ctx.fill();
+    ctx.restore();
     const isSel = editing && layout.blank && idx === selectedRoom;
-    ctx.strokeStyle = isSel ? '#d29922'
-                    : s.occupied ? '#1f6feb' : 'rgba(88,166,255,0.75)';
+    ctx.strokeStyle = isSel ? '#e0a83c'
+                    : lerpColour([88, 166, 255], [47, 140, 255], w, 0.55 + 0.45 * w);
     ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
     // label + status at centroid, with a dark backing for legibility
@@ -832,13 +1359,18 @@ function drawCustomPlan(state, t, dt) {
     ctx.font = '13px system-ui, sans-serif';
     const wStatus = ctx.measureText(status).width;
     const bw = Math.max(wName, wStatus) + 16;
-    ctx.fillStyle = 'rgba(13,17,23,0.72)';
-    ctx.beginPath(); ctx.roundRect(lx - bw / 2, ly - 24, bw, 42, 7); ctx.fill();
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = 'rgba(11,15,20,0.78)';
+    ctx.beginPath(); ctx.roundRect(lx - bw / 2, ly - 24, bw, 42, 9); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(lx - bw / 2, ly - 24, bw, 42, 9); ctx.stroke();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e6edf3'; ctx.font = '600 15px system-ui, sans-serif';
     ctx.fillText(room.name, lx, ly - 6);
     ctx.font = '13px system-ui, sans-serif';
-    ctx.fillStyle = s.occupied ? '#58a6ff' : '#9aa4b2';
+    ctx.fillStyle = lerpColour([154, 164, 178], [140, 195, 255], w);
     ctx.fillText(status, lx, ly + 12);
     ctx.textAlign = 'left';
 
@@ -862,7 +1394,8 @@ function drawCustomPlan(state, t, dt) {
     if (!f) {
       const [fx, fy] = toCanvas(polygonCentroid(room.polygon), r);
       f = customFigures[idx] = { x: fx, y: fy, angle: 0, alpha: 0,
-                                 trail: [], wasOccupied: false };
+                                 trail: [], wasOccupied: false,
+                                 speed: 0, sit: 0, step: 0 };
     }
     const centroid = interiorPoint(room.polygon);
     let targetN;
@@ -880,18 +1413,7 @@ function drawCustomPlan(state, t, dt) {
                         + Math.sin(t * 0.67) * (bb.y1 - bb.y0) * 0.10];
       targetN = clampToPolygon(wobble, room.polygon);
     }
-    const target = toCanvas(targetN, r);
-    const speed = s.activity === 'still' ? 1.6 : 2.6;
-    const k = 1 - Math.exp(-speed * dt);
-    const dx = target[0] - f.x, dy = target[1] - f.y;
-    if (Math.hypot(dx, dy) > 2) f.angle = Math.atan2(dy, dx);
-    f.x += dx * k; f.y += dy * k;
-    f.alpha += ((s.occupied ? 1 : 0) - f.alpha) * (1 - Math.exp(-3 * dt));
-    if (s.occupied && s.activity === 'moving') {
-      f.trail.push([f.x, f.y]);
-      if (f.trail.length > 90) f.trail.shift();
-    } else if (f.trail.length) f.trail.shift();
-    f.wasOccupied = s.occupied;
+    stepFigure(f, toCanvas(targetN, r), s, dt);
     drawPerson(ctx, f, s.activity, s.breathing, t);
   });
 
@@ -918,7 +1440,10 @@ const scrub = document.getElementById('scrub');
 const clock = document.getElementById('clock');
 const playBtn = document.getElementById('play');
 
-playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; };
+playBtn.onclick = () => {
+  playing = !playing;
+  playBtn.innerHTML = playing ? '\u275a\u275a\u00a0 Pause' : '\u25b6\u00a0 Play';
+};
 scrub.oninput = () => { t = scrub.value / 1000 * duration; };
 
 function frame(now) {
@@ -927,6 +1452,7 @@ function frame(now) {
   last = now;
   if (t > duration) t = 0;
   scrub.value = t / duration * 1000;
+  scrub.style.setProperty('--fill', (t / duration * 100).toFixed(1) + '%');
   clock.textContent = 't=' + t.toFixed(0) + 's';
   const state = {};
   for (const room of roomNames) {
@@ -936,13 +1462,27 @@ function frame(now) {
     const occupied = series.occupied[i];
     state[room] = { occupied, activity: series.activity[i],
                     breathing: series.breathing[i], motion: series.motion[i] };
-    badge.textContent = occupied ? series.activity[i] : 'empty';
-    badge.className = 'badge ' + (occupied ? 'occupied' : 'empty');
+    const badgeText = occupied ? series.activity[i] : 'empty';
+    if (badgeText !== cards[room].lastBadge) {
+      cards[room].lastBadge = badgeText;
+      badge.textContent = badgeText;
+      badge.className = 'badge ' + (occupied
+        ? 'occupied' + (series.activity[i] === 'still' ? ' still' : '')
+        : 'empty');
+      cards[room].card.classList.toggle('live', occupied);
+    }
     const breathing = series.breathing[i];
     meta.textContent =
       `motion ${series.motion[i].toFixed(3)} · deviation ${series.deviation[i].toFixed(3)}` +
       (breathing ? ` · breathing ~${breathing} bpm` : '');
     drawTrace(canvas, series, i);
+  }
+  const occCount = roomNames.filter(rn => state[rn].occupied).length;
+  if (occCount !== frame._occ) {
+    frame._occ = occCount;
+    const chip = document.getElementById('chip-occupied');
+    chip.innerHTML = 'Rooms occupied <b>' + occCount + '</b>';
+    chip.classList.toggle('live', occCount > 0);
   }
   if (layout) drawCustomPlan(state, t, playing ? dt * 2 : dt);
   else drawDemoPlan(state, t, playing ? dt * 2 : dt);
